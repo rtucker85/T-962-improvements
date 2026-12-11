@@ -72,9 +72,8 @@ savedefconfig: $(NUTTX)/.config
 
 size:
 	@arm-none-eabi-size $(ELF)
-	@arm-none-eabi-nm --size-sort -S $(ELF) | \
-	  awk 'toupper($$3) ~ /[BD]/ { ram += strtonum("0x" $$2) } \
-	       END { printf "static RAM (.data+.bss): %d bytes\n", ram }'
+	@echo
+	@python3 tools/memreport.py $(NUTTX)/nuttx.map $(NUTTX)/.config
 
 flash: $(HEX)
 	$(LPC21ISP) $(FLASH_OPTS) $(HEX) $(FLASH_TTY) $(FLASH_BAUD) $(XTAL_KHZ)

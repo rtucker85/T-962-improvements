@@ -317,6 +317,10 @@ limits are regression limits for the model.
 
 ## Memory budget
 
+`make size` prints the build's flash and RAM against the chip, how the RAM
+is split at boot, and the flash and RAM of each component, from the linker
+map (`tools/memreport.py`).
+
 | | bringup | hwtest | oven | Of |
 |---|---|---|---|---|
 | Flash | 42.1 kB | 63.7 kB | 102.3 kB | 128 kB |
