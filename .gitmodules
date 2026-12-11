@@ -3,7 +3,7 @@
 	url = https://github.com/rtucker85/nuttx.git
 	shallow = true
 	ignore = dirty
-	branch = master
+	branch = release-13.1.1
 [submodule "firmware/apps"]
 	path = firmware/apps
 	url = https://github.com/apache/nuttx-apps.git
