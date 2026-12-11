@@ -251,7 +251,7 @@ which runs the thermal model, keeps the EEPROM and draws nothing.
     cd firmware
     make sim                    # build/sim: worktrees of nuttx and apps
     make sim-test               # the scenarios in test/scenarios-nuttx
-    test/build/t962-nxsim build/sim/nuttx/nuttx    # interactive
+    test/build/t962-nxsim       # interactive (finds build/sim/nuttx/nuttx)
 
 When the watchdog fires, the firmware's process exits and `t962-nxsim`
 starts it again, as a reset restarts the real controller: the oven keeps

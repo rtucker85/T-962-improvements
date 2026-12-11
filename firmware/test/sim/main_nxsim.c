@@ -11,7 +11,9 @@
  * the controller (the process exits and is started again) the oven stays
  * hot and the settings stay saved.
  *
- *   t962-nxsim [options] <nuttx> [scenario.t962 ...]
+ *   t962-nxsim [options] [nuttx] [scenario.t962 ...]
+ *
+ * nuttx defaults to firmware/build/sim/nuttx/nuttx.
  *     -x <ratio>   NuttX time per real time, percent (default 2000: 20x)
  *     -s <src>     analog | max31850 | max31855 (default max31855)
  *     -n <tcs>     thermocouples fitted (default 2)
@@ -1426,20 +1428,47 @@ int main(int argc, char **argv)
 
           default:
             fprintf(stderr, "usage: %s [-x ratio%%] [-s sensor] [-n tcs] "
-                            "[-E eeprom] [-v] [-q] <nuttx> "
+                            "[-E eeprom] [-v] [-q] [nuttx] "
                             "[scenario ...]\n", argv[0]);
             return 2;
         }
     }
 
-  if (optind >= argc)
+  /* The firmware: the first argument unless it is a scenario, else
+   * firmware/build/sim/nuttx/nuttx found from where this program is
+   * (firmware/test/build/t962-nxsim).
+   */
+
+  if (optind < argc && strstr(argv[optind], ".t962") == NULL)
     {
-      fprintf(stderr, "%s: give the NuttX sim binary (firmware/build/sim/"
-                      "nuttx/nuttx, from 'make sim')\n", argv[0]);
-      return 2;
+      nx.elf = argv[optind++];
+    }
+  else
+    {
+      static char path[4096];
+      ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 64);
+      char *slash;
+
+      if (n > 0)
+        {
+          path[n] = '\0';
+          slash = strrchr(path, '/');
+          if (slash != NULL)
+            {
+              strcpy(slash, "/../../build/sim/nuttx/nuttx");
+              nx.elf = path;
+            }
+        }
+
+      if (nx.elf == NULL || access(nx.elf, X_OK) != 0)
+        {
+          fprintf(stderr, "%s: no NuttX sim firmware%s%s; run 'make sim' "
+                          "in firmware/, or give its path\n", argv[0],
+                  nx.elf ? " at " : "", nx.elf ? nx.elf : "");
+          return 2;
+        }
     }
 
-  nx.elf = argv[optind++];
   nx.plant.p.ambient = 25.0;
 
   if (optind == argc)
