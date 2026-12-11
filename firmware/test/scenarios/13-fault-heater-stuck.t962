@@ -1,0 +1,11 @@
+# The heater SSR fails shorted while idle.  The firmware cannot switch
+# it off, but must notice, alarm and run the fan.
+wait 30
+inject heater stuck
+waitfor mode FAULT 200
+expect fault HEATER_STUCK
+expect fan == 100
+wait 1
+cli fault clear
+expect console Still present
+expect mode FAULT

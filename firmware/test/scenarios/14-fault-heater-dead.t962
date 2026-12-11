@@ -1,0 +1,6 @@
+# The heater does not work: full power with no rise trips NO RISE
+inject heater dead
+wait 2
+cli reflow
+waitfor mode FAULT 200
+expect fault NO_RISE

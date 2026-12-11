@@ -1,0 +1,6 @@
+-std=gnu99
+-Wall
+-Wextra
+-Iinclude
+-I../t962-apps/oven/core
+-I/usr/include/SDL2

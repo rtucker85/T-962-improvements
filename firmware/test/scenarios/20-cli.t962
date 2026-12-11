@@ -1,0 +1,39 @@
+# Commands, settings and their persistence across a reset
+wait 2
+mark
+cli help
+expect console select profile <n>
+cli list settings
+expect console 10: PID Kp 7.84
+cli setting 2 1.05
+expect console Adjusted setting: 2: TC1 gain 1.050
+cli setting 2 5
+expect console Out of range
+cli pid 8 0.01 20
+expect setting10 == 8
+expect setting11 == 0.01
+cli select profile 1
+cli select profile 99
+expect console select profile <0-6>
+cli bake 400
+expect console Setpoint 30-275degC
+cli manual 60 0
+expect console Out of range
+cli bogus
+expect console Cannot understand command
+cli profile set 1 0:50 60:150 120:180 150:230 200:100
+expect console Custom profile 1: 5 points
+cli profile set 2 0:50 7:100
+expect console Need 2-42 points
+cli dump profile 5
+expect console 150:230
+# Saved 2 s after the last change, then read back after a reset
+wait 3
+reset
+wait 1
+expect setting2 == 1.05
+expect setting10 == 8
+expect profile == 1
+mark
+cli dump profile 5
+expect console 150:230

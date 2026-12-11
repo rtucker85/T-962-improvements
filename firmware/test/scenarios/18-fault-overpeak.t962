@@ -1,0 +1,8 @@
+# The heater sticks on during a bake: the temperature passes the bake
+# setpoint + 25 C and trips OVER PEAK
+wait 2
+cli bake 120
+waitfor mode BAKE 300
+inject heater stuck
+waitfor mode FAULT 300
+expect fault OVER_PEAK

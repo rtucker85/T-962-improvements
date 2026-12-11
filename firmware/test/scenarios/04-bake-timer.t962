@@ -1,0 +1,14 @@
+# Bake with a timer: preheat, then 300 s at the setpoint, then done
+wait 2
+cli bake 150 300
+expect mode BAKE-PREHEAT
+waitfor mode BAKE 200
+expect temp > 145
+wait 200
+expect mode BAKE
+expect temp > 145
+expect temp < 155
+waitfor mode STANDBY 120
+expect console Done
+expect nofault
+expect setting16 == 150

@@ -1,0 +1,10 @@
+# /dev/temp stops answering mid-bake: heater off at once, fault after 2 s
+wait 2
+cli bake 150
+wait 60
+inject read fail
+wait 0.5
+expect heat == 0
+wait 2
+expect mode FAULT
+expect fault NO_READINGS

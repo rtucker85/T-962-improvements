@@ -1,0 +1,9 @@
+# TC1 falls off the tray mid-run.  Control is on the hottest TC, so the
+# oven keeps tracking TC2 until the two disagree by more than 30 C.
+wait 2
+cli reflow
+wait 60
+inject tc1 loose
+waitfor mode FAULT 120
+expect fault TC_SPREAD
+expect heat == 0

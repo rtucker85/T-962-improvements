@@ -4,8 +4,10 @@ A rewrite of the T-962 reflow oven firmware on [Apache NuttX](https://nuttx.apac
 for the stock controller board documented in `../hardware/T-962`. The previous
 bare-metal firmware is kept in `../legacy` for reference.
 
-Status: **bring-up**. The board boots NuttX with a console on UART0
-and keeps the heater and fans in a safe state. There are no oven functions yet.
+Status: **the oven application**. The board drivers and the oven
+application (control, safety, settings, LCD UI and serial command line)
+are written and tested on the PC against a simulated oven.
+**None of it has run on an oven yet.**
 
 ## Layout
 
@@ -15,6 +17,8 @@ and keeps the heater and fans in a safe state. There are no oven functions yet.
 | `patches/nuttx/` | Our changes to NuttX, applied by `make` (written to be sent upstream) |
 | `boards/t962/` | Out-of-tree NuttX board: clocks, pin map, start-up, configs |
 | `t962-apps/` | Our applications, linked into the apps tree as `apps/external` |
+| `t962-apps/oven/core/` | The oven application core: plain C, no NuttX, also built on the PC |
+| `test/` | PC builds: HMI simulator, scenario runner, unit tests |
 
 ## Building
 
@@ -62,6 +66,7 @@ lpc21isp writes the vector checksum the boot ROM needs. The console runs at
 |---|---|
 | `bringup` | OS, console and a heartbeat only |
 | `hwtest` | All board drivers plus `t962-apps/hwtest`: prints the EEPROM and the thermocouples, draws the keys on the LCD, feeds the watchdog. F1 toggles the electronics fan, F2 the cooling fan at 30%, S beeps. It never turns the heater on. |
+| `oven` | The oven: all drivers plus `t962-apps/oven` |
 
 ## Drivers
 
@@ -88,16 +93,173 @@ high to power the parasitic DS18B20. Each `/dev/temp` read collects the
 previous conversion and starts the next, so it only waits about 100 ms when
 none is running.
 
+## The oven application
+
+`t962-apps/oven/core/` holds everything that decides anything. It talks to
+the hardware only through `struct oven_hal_s` (`core/oven.h`), so the same
+code runs on the oven (`oven_main.c`) and on the PC (`test/`).
+
+| File | What |
+|---|---|
+| `oven_core.c` | Modes (idle, reflow, bake, manual, fault), commands, the control step |
+| `oven_safety.c` | The supervisor: reads the sensors, checks, drives the outputs, feeds the watchdog |
+| `oven_pid.c` | Fixed-point PID: derivative on the measurement, anti-windup, feed-forward |
+| `oven_temp.c` | Raw `/dev/temp` readings to calibrated temperatures, control = hottest selected TC |
+| `oven_profile.c` | Profiles as (time, temperature) points; the legacy built-ins |
+| `oven_settings.c` | EEPROM layout, A/B settings slots with CRC, legacy import |
+| `oven_cli.c` | Serial commands and the run log, compatible with the legacy firmware |
+| `oven_ui.c` | LCD screens and keys, drawing into the `/dev/fb0` memory |
+
+On the oven, four tasks share the core under one lock: the supervisor (every
+250 ms, the only task that drives the heater, fan and watchdog), the control
+step (after each supervisor tick), the UI (every 50 ms) and the command line.
+
+### Safety
+
+The supervisor does not trust the control step. Any of these latches FAULT
+(heater off, fan on while above 50 °C, alarm until a key is pressed):
+
+| Fault | When | Default |
+|---|---|---|
+| OVERTEMP | any usable TC above the limit, in any mode | 300 °C |
+| HEATER STUCK | heater off for 45 s, then 10 °C above the lowest reading since | any mode |
+| CONTROL HUNG | the control step has not run | 1 s |
+| IDLE HEAT | heat requested while idle | any mode |
+| TC FAULT | a selected TC open, shorted or failing, 3 reads in a row | while running |
+| NO READINGS | no new readings | 2 s, while running |
+| OVER PEAK | any TC this far above the run's peak setpoint | 25 °C, while running |
+| TC SPREAD | the selected TCs this far apart | 30 °C, while running |
+| NO RISE | heater at 90 % or more for 60 s without 5 °C of rise | while running |
+
+The limits are Kconfig options (`T962_OVEN_*`), not user settings. Setpoints
+are limited to the over-temperature limit minus the peak margin (275 °C).
+Manual mode caps the heater at 50 % and stops after 5 minutes. The watchdog
+(2 s) resets the board if the supervisor itself stops; the outputs are off
+from reset. Holding S for 2 s on the fault screen (or `fault clear`) leaves
+FAULT once the cause has gone.
+
+### Front panel
+
+| Screen | F1 | F2 | F3 | F4 | S |
+|---|---|---|---|---|---|
+| Main menu | About | Setup | Bake/manual | Select profile | Run the profile |
+| Setup | Row up | Row down | Value − | Value + | Back (last row: manual mode) |
+| Bake | Setpoint − | Setpoint + | Timer − | Timer + | Hold 1 s: start. Short: back / stop |
+| Manual | Heater − | Heater + | Fan − | Fan + | Hold 1 s: start. Short: back / stop |
+| Select profile | Previous | Next | Edit (custom) | | Back |
+| Edit profile | Time − 10 s | Time + 10 s | Temperature − | Temperature + | Save |
+| Reflow | | | | | Stop |
+
+Any key silences the done beep and the fault alarm.
+
+### Serial commands
+
+The legacy commands are kept, so `legacy/serial-control.py` still works:
+`about`, `help`, `list profiles`, `list settings`, `select profile <n>`,
+`reflow`, `bake <C> [<s>]`, `stop`, `setting <id> <value>`,
+`dump profile <n>`, `values`, `quiet`. New: `fault [clear]`,
+`pid <kp> <ki> <kd>`, `manual <heat%> <fan%>`,
+`profile set <1|2> <s>:<C> ...`, `profile clear <1|2>`.
+
+While running, a CSV line is printed every 250 ms in the legacy format
+(`Time, Temp0..3, Set, Actual, Heat, Fan, ColdJ, Mode`, heater and fan on
+the legacy 0–255 scale).
+
+### Settings
+
+| Id | Setting | Default |
+|---|---|---|
+| 0 | Min fan % (while heating) | 3 |
+| 1 | Done beep, s | 1.0 |
+| 2–9 | TC1–TC4 gain and offset (°C) | 1.000, 0.00 |
+| 10–13 | PID Kp (%/°C), Ki (%/(°C·s)), Kd (%/(°C/s)), Kff (% per °C/s of setpoint slope) | 7.84, 0.05, 24.51, 0 |
+| 14 | Setpoint look-ahead on rising ramps, s | 5 |
+| 15 | Control TCs, bit mask (TC1 = 1) | 3 |
+| 16 | Bake setpoint, °C | 100 |
+
+Kp and Kd are the legacy firmware's tuning. Its Ki gave an integral time of
+about 1250 s, which leaves a bake a few degrees low for most of an hour (so
+its timer may never start); 0.05 settles within minutes on the thermal model.
+**All of the tuning needs checking on a real oven.**
+
+The 256-byte EEPROM holds two settings slots (written alternately, each
+with a sequence number and CRC, so a power cut while saving keeps the
+previous settings) and two custom profiles of up to 42 points. On first
+boot after the legacy firmware, its settings (at 0x62) and custom profiles
+are imported and rewritten in the new layout. Settings are saved 2 s after
+the last change, never while running.
+
+## Simulator and tests
+
+`test/` builds the application core on the PC, against a thermal model of the
+oven and its sensors (`test/sim/plant.c`). Needs gcc and, for the window,
+SDL2.
+
+    cd firmware/test
+    make                # t962-sim, t962-simh, unit-tests
+    make test           # unit tests and every scenario
+
+### HMI simulator
+
+    build/t962-sim [-s analog|max31850|max31855] [-n tcs] [-E eeprom.bin] [--pcb]
+
+A window with the LCD, the five keys (click, or F1–F4/1–4 and S/Space),
+heater and fan bars, buzzer and electronics fan lamps, a live chart of the
+thermocouples, setpoint, PCB temperature, heater and fan, and the serial
+console. Type commands in the terminal, or connect a serial program to the
+pseudo terminal it prints. The buzzer sounds.
+
+| Key | |
+|---|---|
+| + / − | Speed ×1 … ×100 |
+| P | Pause |
+| [ / ] | Chart window |
+| Shift+1…4 | Cycle a TC fault: open, short, loose (falls off), comm errors, stuck |
+| H | Heater: stuck on, dead, ok |
+| F, D, R | Fan dead, drawer open, sensor read errors |
+| C, W | Hang the control step / the supervisor (watchdog) |
+| 0 | Reset the controller |
+| M | Mute |
+| F12 | Screenshot |
+
+`-E` keeps the settings EEPROM in a file between runs. `--legacy-eeprom`
+starts from a legacy firmware image to try the import. `-e "<script line>"`
+runs scenario commands first (e.g. `-e "cli reflow" -e "wait 200"`), and
+`--shot <file.bmp>` saves one frame and exits.
+
+### Scenarios
+
+`build/t962-simh` runs scenario scripts (`test/scenarios/*.t962`) as fast as
+the PC allows. Each starts from a fresh oven. Commands set up the hardware
+(`sensor`, `eeprom legacy`), drive it (`cli`, `press S 1.5`, `inject tc1 open`,
+`wait`, `waitfor mode FAULT 30`) and check it (`expect fault NO_RISE`,
+`expect maxerr < 25`, `expect console Done`). `test/sim/script.h` lists them
+all. The scenarios cover reflow on each sensor path, bake with a timer,
+manual mode, every fault and the watchdog, the command line, settings
+persistence, the legacy EEPROM import and the front panel.
+
+### The thermal model
+
+Three lumped masses (heater elements, chamber, PCB) with losses to ambient,
+the fan and the open drawer, thermocouple lag, and per-path sensor models:
+analog ADC counts above the cold junction with gain error and noise and a
+9-bit DS18B20, or MAX318xx 0.25 °C steps. The parameters are **estimates**
+(about 2 °C/s from cold at full power, under 1 °C/s near 230 °C), not
+measurements. Fit them with `param <name> <value>` to logs from the real
+oven before reading anything into absolute tracking numbers: the scenario
+limits are regression limits for the model.
+
 ## Memory budget
 
-| | bringup | hwtest | Of |
-|---|---|---|---|
-| Flash | 42.1 kB | 63.6 kB | 128 kB |
-| Static RAM (.data + .bss) | 1.5 kB | 2.9 kB (1 kB is the framebuffer) | 16 kB |
-| Idle stack | 0.75 kB | |
-| Heap (task stacks, TCBs, buffers) | about 14 kB free at boot | |
+| | bringup | hwtest | oven | Of |
+|---|---|---|---|---|
+| Flash | 42.1 kB | 63.6 kB | 93.6 kB | 128 kB |
+| Static RAM (.data + .bss) | 1.5 kB | 2.9 kB | 4.0 kB | 16 kB |
 
-NSH is not used; the firmware will have its own small command line.
+The idle stack is 0.75 kB. The oven's four task stacks (5.4 kB) come from the
+heap, which has about 11 kB at boot.
+
+NSH is not used; the oven has its own small command line.
 
 ## Upstream patches
 

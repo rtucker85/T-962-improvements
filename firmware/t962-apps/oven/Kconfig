@@ -1,0 +1,123 @@
+#
+# For a description of the syntax of this configuration file,
+# see the file kconfig-language.txt in the NuttX tools repository.
+#
+
+config T962_OVEN
+	tristate "T-962 reflow oven application"
+	default n
+	depends on T962_TEMP && PWM && WATCHDOG && INPUT_BUTTONS && \
+	           DEV_GPIO && EEPROM && VIDEO_FB
+	---help---
+		The oven: reflow profiles, bake and manual modes with PID
+		control, a safety supervisor, the LCD user interface and the
+		serial command line.  Use it as CONFIG_INIT_ENTRYPOINT="oven_main".
+
+		The application core (core/) also builds on a PC, where
+		firmware/test runs it against a simulated oven.
+
+if T962_OVEN
+
+config T962_OVEN_PROGNAME
+	string "Program name"
+	default "oven"
+
+config T962_OVEN_PRIORITY
+	int "Command line task priority"
+	default 100
+
+config T962_OVEN_STACKSIZE
+	int "Command line task stack size"
+	default 1536
+
+config T962_OVEN_TASK_STACKSIZE
+	int "Supervisor, control and UI task stack size"
+	default 1280
+
+config T962_OVEN_PWM_HZ
+	int "Heater and fan PWM frequency (Hz)"
+	default 5
+	range 1 100
+	---help---
+		Both loads share the PWM period.  The heater SSR and the fan's
+		triac switch at mains zero crossings, so keep this well below
+		the mains frequency.
+
+config T962_OVEN_WATCHDOG_MS
+	int "Watchdog timeout (ms)"
+	default 2000
+	range 500 10000
+
+menu "Safety limits"
+
+config T962_OVEN_OVERTEMP
+	int "Absolute temperature limit (C)"
+	default 300
+	range 150 350
+	---help---
+		Any thermocouple above this trips a fault (heater off), in any
+		mode.  Setpoints are limited to this minus the peak margin.
+
+config T962_OVEN_PEAK_MARGIN
+	int "Margin above the run's peak setpoint (C)"
+	default 25
+	range 5 100
+
+config T962_OVEN_SPREAD
+	int "Selected thermocouples may disagree by (C)"
+	default 30
+	range 5 200
+
+config T962_OVEN_NORISE_PCT
+	int "No rise check: heater at least (%)"
+	default 90
+	range 10 100
+
+config T962_OVEN_NORISE_S
+	int "No rise check: for (s)"
+	default 60
+	range 10 600
+
+config T962_OVEN_NORISE_C
+	int "No rise check: without rising (C)"
+	default 5
+	range 1 50
+
+config T962_OVEN_STUCK_S
+	int "Heater stuck check: heater off for (s)"
+	default 45
+	range 10 600
+
+config T962_OVEN_STUCK_C
+	int "Heater stuck check: then rising by (C)"
+	default 10
+	range 2 50
+
+config T962_OVEN_STALE_MS
+	int "No new readings for (ms)"
+	default 2000
+	range 500 10000
+
+config T962_OVEN_HEARTBEAT_MS
+	int "Control step missing for (ms)"
+	default 1000
+	range 500 10000
+
+config T962_OVEN_BAD_READS
+	int "Consecutive bad reads of a thermocouple"
+	default 3
+	range 1 20
+
+config T962_OVEN_MANUAL_PCT
+	int "Manual mode heater limit (%)"
+	default 50
+	range 0 100
+
+config T962_OVEN_MANUAL_S
+	int "Manual mode time limit (s)"
+	default 300
+	range 10 3600
+
+endmenu
+
+endif

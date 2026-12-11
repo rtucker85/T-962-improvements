@@ -1,0 +1,19 @@
+# A MAX31855 TC breaks during a reflow: fault, heater off, no restart
+# until it reads again
+wait 2
+cli reflow
+wait 100
+inject tc1 open
+wait 1
+expect mode FAULT
+expect fault TC_FAULT
+expect heat == 0
+cli fault clear
+expect console Faults cleared
+mark
+cli reflow
+expect console No thermocouple reading
+inject tc1 ok
+wait 1
+cli reflow
+expect mode REFLOW

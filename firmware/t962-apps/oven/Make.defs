@@ -1,0 +1,10 @@
+############################################################################
+# t962-apps/oven/Make.defs
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+############################################################################
+
+ifneq ($(CONFIG_T962_OVEN),)
+CONFIGURED_APPS += $(APPDIR)/external/oven
+endif

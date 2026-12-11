@@ -1,0 +1,12 @@
+# The analog path cannot see a broken TC: its amplifier rails high and
+# the reading jumps past the limit
+sensor analog 2
+wait 2
+cli bake 120
+wait 60
+inject tc2 open
+wait 1
+expect mode FAULT
+expect fault OVERTEMP
+expect heat == 0
+expect fan == 100

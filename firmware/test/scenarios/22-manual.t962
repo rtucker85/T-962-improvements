@@ -1,0 +1,15 @@
+# Manual mode: capped heater, time limit
+wait 2
+cli manual 40 20
+expect console Manual: heater 40% fan 20%
+wait 2
+expect mode MANUAL
+expect heat == 40
+expect fan == 20
+cli manual 30 50
+wait 1
+expect heat == 30
+waitfor mode STANDBY 310
+expect console time limit
+wait 0.5
+expect heat == 0

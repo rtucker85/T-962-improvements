@@ -1,0 +1,13 @@
+# The supervisor itself stops: the watchdog resets the controller, which
+# comes back idle with the heater off
+wait 2
+cli bake 150
+wait 60
+inject supervisor hang
+wait 2.5
+expect wdt == 1
+inject supervisor ok
+wait 1
+expect mode STANDBY
+expect heat == 0
+expect nofault

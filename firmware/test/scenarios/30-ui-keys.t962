@@ -1,0 +1,43 @@
+# The front panel: S runs the profile, S stops it; bake from its screen
+wait 2
+press S
+wait 1
+expect mode REFLOW
+press S
+wait 1
+expect mode STANDBY
+expect console Stopped by keypress
+press S
+wait 1
+press F3
+press F2 0.2
+press S 1.5
+wait 1
+expect mode BAKE
+press S
+wait 1
+expect mode STANDBY
+# A fault: the alarm sounds, any key silences it, holding S for 2 s
+# clears it.  A TC fault only matters while running, so it clears with
+# the TC still open, but nothing will start until it reads again.
+cli bake 150
+wait 30
+inject tc1 open
+wait 1
+expect mode FAULT
+waitfor buzzer == 1 3
+press F1
+wait 2.5
+expect buzzer == 0
+expect mode FAULT
+press S 2.5
+expect mode STANDBY
+expect nofault
+press S
+wait 1
+expect mode STANDBY
+inject tc1 ok
+wait 1
+press S
+wait 1
+expect mode REFLOW

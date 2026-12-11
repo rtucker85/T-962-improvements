@@ -1,0 +1,11 @@
+# Four MAX31850Ks, TC3 on the PCB.  Control uses TC1+TC2 (the default
+# mask), so the slower PCB thermocouple must not hold the oven back.
+sensor max31850 4
+tc3 pcb
+wait 5
+cli values
+expect console TC3:
+cli reflow
+waitfor mode STANDBY 450
+expect nofault
+expect maxerr < 25

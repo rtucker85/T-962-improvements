@@ -1,0 +1,18 @@
+# The default profile end to end on two MAX31855s.  The tracking limits
+# are regression limits for the thermal model, not claims about the oven.
+sensor max31855 2
+wait 5
+expect mode STANDBY
+expect nofault
+mark
+cli reflow
+expect console Starting reflow with profile: AMTECH SYNTECH-LF
+expect mode REFLOW
+waitfor mode STANDBY 450
+expect console Done
+expect nofault
+expect maxerr < 25
+expect overshoot < 50
+expect pcbpeak > 220
+expect tal > 30
+expect heat == 0

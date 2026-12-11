@@ -1,0 +1,22 @@
+# First boot after the legacy firmware: its settings and custom profile
+# are imported and rewritten in the new layout
+eeprom legacy
+wait 1
+expect profile == 2
+expect setting1 == 2
+expect setting2 == 1.05
+expect setting3 == -2
+expect setting4 == 1
+expect setting0 == 6
+expect setting16 == 150
+mark
+cli dump profile 5
+expect console CUSTOM #1
+expect console 190:235
+reset
+wait 1
+expect setting2 == 1.05
+cli select profile 5
+cli reflow
+waitfor mode STANDBY 400
+expect nofault

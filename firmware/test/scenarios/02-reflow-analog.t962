@@ -1,0 +1,10 @@
+# The stock TLC272 + ADC path with a DS18B20 cold junction
+sensor analog 2
+wait 5
+cli select profile 2
+expect console Selected profile 2: 4300 63SN/37PB
+cli reflow
+waitfor mode STANDBY 450
+expect nofault
+expect maxerr < 25
+expect pcbpeak > 190

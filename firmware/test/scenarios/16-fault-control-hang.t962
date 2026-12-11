@@ -1,0 +1,10 @@
+# The control step stops: the supervisor trips within the heartbeat time
+wait 2
+cli bake 150
+wait 60
+inject control hang
+wait 1.5
+expect mode FAULT
+expect fault CONTROL_HUNG
+expect heat == 0
+expect wdt == 0
