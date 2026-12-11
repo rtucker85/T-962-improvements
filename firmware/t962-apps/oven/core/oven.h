@@ -273,6 +273,10 @@ struct oven_s
   bool    nv_dirty;             /* Settings changed since saved */
   uint32_t nv_dirty_ms;
   uint8_t custom_dirty;         /* Bit per custom profile to save */
+  bool    nv_legacy;            /* EEPROM still in the legacy layout */
+  bool    nv_raw;               /* Written by "eeprom write": no saving
+                                 * until restarted */
+  bool    reset_wdt;            /* The watchdog caused the last reset */
 
   struct oven_profile_s profiles[8];
   uint8_t nprofiles;
@@ -337,6 +341,12 @@ void oven_keys(struct oven_s *o, uint8_t pressed, uint8_t held);
 int  oven_setpoint_max(const struct oven_s *o);
 void oven_trip(struct oven_s *o, uint16_t faults);
 void oven_mark_dirty(struct oven_s *o);
+
+/* Tell the oven, after oven_init, that the watchdog reset it.  It says so
+ * on the console, in "status" and on the LCD until a key is pressed.
+ */
+
+void oven_watchdog_reset(struct oven_s *o);
 const char *oven_mode_name(const struct oven_s *o);
 const char *oven_fault_name(int bit);
 
@@ -411,6 +421,15 @@ void oven_settings_validate(struct oven_settings_s *set);
 int  oven_settings_load(struct oven_s *o);
 int  oven_settings_save(struct oven_s *o);
 int  oven_custom_save(struct oven_s *o, int n);
+
+/* Print the whole EEPROM as "eeprom write <off> <hex>" lines: pasted
+ * back into the console they restore it.  oven_nv_write_raw is that
+ * command: it stops settings being saved until the next restart.
+ */
+
+int  oven_nv_dump(struct oven_s *o);
+int  oven_nv_write_raw(struct oven_s *o, uint8_t off, const uint8_t *buf,
+                       size_t len);
 int32_t oven_setting_get(const struct oven_settings_s *set, int id);
 int  oven_setting_set(struct oven_settings_s *set, int id, int32_t raw);
 int  oven_setting_format(const struct oven_settings_s *set, int id,
@@ -441,6 +460,7 @@ struct oven_ui_s
 {
   uint8_t  screen;              /* OVEN_UI_* (oven_ui.c) */
   uint32_t splash_until;        /* Boot splash shown until (0: not yet) */
+  bool     wdt_seen;            /* Watchdog notice acknowledged */
   uint8_t  sel;                 /* Selected row or grid entry */
   uint8_t  top;                 /* First row shown */
   uint8_t  edit;                /* Custom profile being edited */
@@ -464,6 +484,23 @@ struct oven_ui_s
 };
 
 void oven_ui_init(struct oven_ui_s *ui, struct oven_s *o, uint8_t *fb);
+
+/* Bitmaps from the legacy firmware (oven_bitmaps.c, tools/mkbitmaps.py):
+ * rows of (w + 7) / 8 bytes, MSB leftmost, 1 = on.
+ */
+
+struct oven_bitmap_s
+{
+  uint8_t w;
+  uint8_t h;
+  const uint8_t *data;
+};
+
+extern const struct oven_bitmap_s oven_bmp_graph;   /* Plot grid, labels */
+extern const struct oven_bitmap_s oven_bmp_select;  /* <F1 >F2 .. S SEL */
+extern const struct oven_bitmap_s oven_bmp_edit;    /* <F1 >F2 -F3 +F4 S */
+extern const struct oven_bitmap_s oven_bmp_stop;    /* S in a circle */
+extern const struct oven_bitmap_s oven_bmp_f3edit;  /* F3 EDIT */
 
 /* The 128x64 boot splash (oven_splash.c, from tools/mksplash.py) */
 

@@ -269,16 +269,20 @@ static bool legacy_import(struct oven_s *o)
         }
     }
 
-  /* Everything is in RAM now: write the new layout over the old one */
+  /* Everything is in RAM now.  The new layout is only written over the
+   * old one when something is first saved (oven_nv_flush), so until then
+   * the old firmware can be flashed back and finds its settings.  Show
+   * the old contents so they can be kept.
+   */
 
   o->nv_slot = 1;
   o->nv_seq = 0xff;
-  oven_settings_save(o);
-  for (int n = 0; n < OVEN_NCUSTOM; n++)
-    {
-      oven_custom_save(o, n);
-    }
-
+  o->nv_legacy = true;
+  oven_printf(o, "Settings imported from the legacy firmware.  They are "
+                 "rewritten in the new\nlayout when a setting is next "
+                 "changed.  To keep a copy of the old EEPROM,\nsave these "
+                 "lines; pasting them back restores it:\n");
+  oven_nv_dump(o);
   return true;
 }
 
@@ -387,6 +391,47 @@ int oven_settings_load(struct oven_s *o)
     }
 
   return OVEN_NV_DEFAULTS;
+}
+
+int oven_nv_dump(struct oven_s *o)
+{
+  static const char hex[] = "0123456789abcdef";
+  uint8_t row[16];
+  char line[2 * sizeof(row) + 1];
+
+  for (int off = 0; off < OVEN_NV_SIZE; off += (int)sizeof(row))
+    {
+      if (nv_read(o, (uint8_t)off, row, sizeof(row)) < 0)
+        {
+          oven_printf(o, "EEPROM read failed at %02x\n", off);
+          return -EIO;
+        }
+
+      for (size_t i = 0; i < sizeof(row); i++)
+        {
+          line[2 * i] = hex[row[i] >> 4];
+          line[2 * i + 1] = hex[row[i] & 15];
+        }
+
+      line[sizeof(line) - 1] = '\0';
+      oven_printf(o, "eeprom write %02x %s\n", off, line);
+    }
+
+  return 0;
+}
+
+int oven_nv_write_raw(struct oven_s *o, uint8_t off, const uint8_t *buf,
+                      size_t len)
+{
+  if (len == 0 || off + len > OVEN_NV_SIZE)
+    {
+      return -EINVAL;
+    }
+
+  o->nv_raw = true;
+  o->nv_dirty = false;
+  o->custom_dirty = 0;
+  return nv_write(o, off, buf, len);
 }
 
 int oven_settings_save(struct oven_s *o)

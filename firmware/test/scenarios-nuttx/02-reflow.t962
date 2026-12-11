@@ -18,3 +18,10 @@ expect peak < 260
 waitfor mode STANDBY 5
 expect heat == 0
 expect wdt == 0
+# What the run cost the firmware itself
+mark
+cli sys
+wait 0.5
+expect console Task
+expect console supervisor
+expect console Supervisor late by

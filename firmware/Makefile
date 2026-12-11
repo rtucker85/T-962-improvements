@@ -104,8 +104,17 @@ $(SIM_APPS)/Makefile:
 	@mkdir -p $(SIM_DIR)
 	git -C $(APPS) worktree add --detach $(abspath $(SIM_APPS)) HEAD
 
+# NuttX builds an app's objects in its source directory, so the PC build
+# gets its own copy of t962-apps (refreshed on every make sim) rather than
+# sharing objects with the board build.
+
+SIM_SYNC_EXCLUDES := --exclude='*.o' --exclude='*.a' --exclude=.built \
+                     --exclude=.depend --exclude=Make.dep --exclude=.kconfig \
+                     --exclude='/Kconfig'
+
 sim-setup: $(SIM_NUTTX)/Makefile $(SIM_APPS)/Makefile
-	ln -sfn $(abspath t962-apps) $(SIM_APPS)/external
+	rsync -a --delete $(SIM_SYNC_EXCLUDES) t962-apps/ $(SIM_DIR)/t962-apps/
+	ln -sfn $(abspath $(SIM_DIR)/t962-apps) $(SIM_APPS)/external
 	ln -sfn $(abspath boards) $(SIM_DIR)/boards
 
 $(SIM_NUTTX)/.config: | sim-setup

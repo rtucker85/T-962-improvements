@@ -11,3 +11,23 @@ wait 1
 expect mode STANDBY
 expect heat == 0
 expect nofault
+expect console Restarted by the watchdog
+mark
+cli status
+expect console reset=watchdog
+# After the splash the LCD shows a notice; the first key only dismisses it
+wait 2
+press S
+wait 1
+expect mode STANDBY
+press S
+wait 1
+expect mode REFLOW
+cli stop
+wait 1
+# An ordinary reset does not claim to be the watchdog
+reset
+wait 3
+mark
+cli status
+expect console reset=normal

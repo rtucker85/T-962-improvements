@@ -352,6 +352,13 @@ void oven_control(struct oven_s *o, uint32_t now_ms)
     }
 }
 
+void oven_watchdog_reset(struct oven_s *o)
+{
+  o->reset_wdt = true;
+  oven_printf(o, "Restarted by the watchdog: the controller had stopped "
+                 "responding.\nThe heater was off from the reset.\n");
+}
+
 void oven_mark_dirty(struct oven_s *o)
 {
   o->nv_dirty = true;
@@ -366,10 +373,21 @@ bool oven_nv_flush(struct oven_s *o, uint32_t now_ms, bool force)
 {
   bool wrote = false;
 
-  if (running(o) || (!o->nv_dirty && o->custom_dirty == 0) ||
+  if (o->nv_raw || running(o) || (!o->nv_dirty && o->custom_dirty == 0) ||
       (!force && now_ms - o->nv_dirty_ms < 2000))
     {
       return false;
+    }
+
+  /* First save after a legacy import: the new layout replaces all of
+   * the old one, custom profiles included.
+   */
+
+  if (o->nv_legacy)
+    {
+      o->nv_dirty = true;
+      o->custom_dirty = (1 << OVEN_NCUSTOM) - 1;
+      o->nv_legacy = false;
     }
 
   if (o->nv_dirty && oven_settings_save(o) >= 0)

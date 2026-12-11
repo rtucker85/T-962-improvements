@@ -10,3 +10,6 @@ cli about
 expect console T-962
 cli values
 expect console Control:
+mark
+cli status
+expect console reset=normal

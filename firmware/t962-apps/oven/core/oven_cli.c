@@ -61,6 +61,7 @@ static const char *const g_help[] =
   " stop                    End reflow, bake or manual",
   " values                  Show the measured values",
   " status                  One-line state for scripts",
+  " eeprom dump             The EEPROM, as lines that restore it",
   NULL
 };
 
@@ -204,6 +205,65 @@ static void cmd_values(struct oven_s *o)
               o->safety.heat / 10, o->safety.fan / 10);
 }
 
+static int hexval(char c)
+{
+  return c >= '0' && c <= '9' ? c - '0' :
+         c >= 'a' && c <= 'f' ? c - 'a' + 10 :
+         c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+
+/* eeprom dump | eeprom write <offset, hex> <bytes, hex> */
+
+static void cmd_eeprom(struct oven_s *o, char *args)
+{
+  char *sub = word(&args);
+  uint8_t buf[32];
+  size_t n = 0;
+  char *end;
+  unsigned long off;
+
+  if (strcmp(sub, "dump") == 0)
+    {
+      oven_nv_dump(o);
+      return;
+    }
+
+  if (strcmp(sub, "write") != 0)
+    {
+      oven_printf(o, "eeprom dump | eeprom write <offset> <hex bytes>\n");
+      return;
+    }
+
+  if (o->ctl.mode != OVEN_IDLE)
+    {
+      oven_printf(o, "Only in standby\n");
+      return;
+    }
+
+  off = strtoul(word(&args), &end, 16);
+  while (*args == ' ')
+    {
+      args++;
+    }
+
+  while (n < sizeof(buf) && hexval(args[0]) >= 0 && hexval(args[1]) >= 0)
+    {
+      buf[n++] = (uint8_t)(hexval(args[0]) << 4 | hexval(args[1]));
+      args += 2;
+    }
+
+  if (*end != '\0' || n == 0 || (*args != '\0' && *args != '\n' &&
+                                 *args != '\r' && *args != ' ') ||
+      oven_nv_write_raw(o, (uint8_t)off, buf, n) < 0)
+    {
+      oven_printf(o, "EEPROM write failed\n");
+      return;
+    }
+
+  oven_printf(o, "Wrote %u bytes at %02lx.  Settings are not saved until "
+                 "the oven restarts.\n", (unsigned)n, off);
+}
+
 /* One line for scripts: status mode=REFLOW faults=NONE temp=123.4 ... */
 
 static void cmd_status(struct oven_s *o)
@@ -231,10 +291,11 @@ static void cmd_status(struct oven_s *o)
   oven_fmt_t16(pv, sizeof(pv), o->temps.control);
   oven_fmt_t16(sp, sizeof(sp), o->ctl.setpoint);
   oven_printf(o, "status mode=%s faults=%s temp=%s set=%s heat=%u fan=%u "
-                 "run=%lu profile=%u\n",
+                 "run=%lu profile=%u reset=%s\n",
               oven_mode_name(o), n ? f : "NONE", pv, sp,
               o->safety.heat / 10, o->safety.fan / 10,
-              (unsigned long)(o->ctl.run_ms / 1000), o->set.profile);
+              (unsigned long)(o->ctl.run_ms / 1000), o->set.profile,
+              o->reset_wdt ? "watchdog" : "normal");
 }
 
 static void cmd_about(struct oven_s *o)
@@ -580,6 +641,10 @@ void oven_cli_line(struct oven_s *o, char *line)
   else if (strcmp(cmd, "status") == 0)
     {
       cmd_status(o);
+    }
+  else if (strcmp(cmd, "eeprom") == 0)
+    {
+      cmd_eeprom(o, args);
     }
   else if (strcmp(cmd, "quiet") == 0)
     {

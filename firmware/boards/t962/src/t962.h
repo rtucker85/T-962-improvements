@@ -125,6 +125,10 @@ int t962_adc_read(int channel);
 int t962_gpio_initialize(void);
 int t962_buttons_initialize(void);
 int t962_watchdog_initialize(void);
+
+/* True if the watchdog caused the last reset (from RSIR, read at boot) */
+
+extern bool g_t962_reset_by_wdt;
 int t962_pwm_initialize(void);
 int t962_lcd_initialize(void);
 

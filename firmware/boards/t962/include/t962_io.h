@@ -48,6 +48,15 @@
 #define T962_BTN_S          (1 << 4)
 #define T962_NBUTTONS       5
 
+/* /dev/watchdog0 board ioctl: did the watchdog cause the last reset?
+ * Argument: FAR int *, set to 1 or 0.  (Include
+ * <nuttx/timers/watchdog.h> first.)
+ */
+
+#ifdef _WDIOC
+#  define T962_WDIOC_RESETBYWDT _WDIOC(0x0f0)
+#endif
+
 /* Thermocouple channels */
 
 #define T962_NTC            4

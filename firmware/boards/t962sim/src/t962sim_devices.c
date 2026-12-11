@@ -533,6 +533,18 @@ static int wdt_settimeout(FAR struct watchdog_lowerhalf_s *lower,
   return wdt_keepalive(lower);
 }
 
+static int wdt_ioctl(FAR struct watchdog_lowerhalf_s *lower, int cmd,
+                     unsigned long arg)
+{
+  if (cmd == T962_WDIOC_RESETBYWDT && arg != 0)
+    {
+      *(FAR int *)arg = g_t962sim_reset_by_wdt;
+      return OK;
+    }
+
+  return -ENOTTY;
+}
+
 static const struct watchdog_ops_s g_wdt_ops =
 {
   .start      = wdt_start,
@@ -540,6 +552,7 @@ static const struct watchdog_ops_s g_wdt_ops =
   .keepalive  = wdt_keepalive,
   .getstatus  = wdt_getstatus,
   .settimeout = wdt_settimeout,
+  .ioctl      = wdt_ioctl,
 };
 
 /****************************************************************************

@@ -31,4 +31,8 @@ int t962sim_request(FAR char *reply, size_t size, FAR const char *fmt, ...)
 
 int t962sim_devices_initialize(void);
 
+/* True if the simulator says the last reset was the watchdog */
+
+extern bool g_t962sim_reset_by_wdt;
+
 #endif /* __BOARDS_T962SIM_SRC_T962SIM_H */

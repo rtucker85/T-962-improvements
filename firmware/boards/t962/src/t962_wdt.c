@@ -24,6 +24,8 @@
 #include <nuttx/irq.h>
 #include <nuttx/timers/watchdog.h>
 
+#include <arch/board/t962_io.h>
+
 #include "arm_internal.h"
 #include "chip.h"
 
@@ -73,6 +75,8 @@ static int t962_wdt_getstatus(FAR struct watchdog_lowerhalf_s *lower,
                               FAR struct watchdog_status_s *status);
 static int t962_wdt_settimeout(FAR struct watchdog_lowerhalf_s *lower,
                                uint32_t timeout);
+static int t962_wdt_ioctl(FAR struct watchdog_lowerhalf_s *lower, int cmd,
+                          unsigned long arg);
 
 /****************************************************************************
  * Private Data
@@ -85,6 +89,7 @@ static const struct watchdog_ops_s g_wdt_ops =
   .keepalive  = t962_wdt_keepalive,
   .getstatus  = t962_wdt_getstatus,
   .settimeout = t962_wdt_settimeout,
+  .ioctl      = t962_wdt_ioctl,
 };
 
 static struct t962_wdt_s g_wdt =
@@ -164,6 +169,18 @@ static int t962_wdt_settimeout(FAR struct watchdog_lowerhalf_s *lower,
     }
 
   return OK;
+}
+
+static int t962_wdt_ioctl(FAR struct watchdog_lowerhalf_s *lower, int cmd,
+                          unsigned long arg)
+{
+  if (cmd == T962_WDIOC_RESETBYWDT && arg != 0)
+    {
+      *(FAR int *)arg = g_t962_reset_by_wdt;
+      return OK;
+    }
+
+  return -ENOTTY;
 }
 
 /****************************************************************************

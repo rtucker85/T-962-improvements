@@ -10,3 +10,14 @@ expect heat == 0
 wait 2
 expect mode STANDBY
 expect heat == 0
+expect console Restarted by the watchdog
+mark
+cli status
+expect console reset=watchdog
+# The LCD shows a notice; the first key only dismisses it
+press S
+wait 1
+expect mode STANDBY
+press S
+wait 1
+expect mode REFLOW

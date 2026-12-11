@@ -44,6 +44,12 @@
 #define IAP_CMD_SUCCESS       0
 
 /****************************************************************************
+ * Public Data
+ ****************************************************************************/
+
+bool g_t962_reset_by_wdt;
+
+/****************************************************************************
  * Private Types
  ****************************************************************************/
 
@@ -173,6 +179,13 @@ void board_late_initialize(void)
   uint32_t id = t962_part_id();
 
   putreg32(RSIR_POR | RSIR_EXTR | RSIR_WDTR | RSIR_BODR, LPC214X_RSIR);
+
+  /* The bits accumulate until cleared: a watchdog reset is one where WDTR
+   * is set and nothing since (power on, the reset pin) has set another.
+   */
+
+  g_t962_reset_by_wdt = (rsir & RSIR_WDTR) != 0 &&
+                        (rsir & (RSIR_POR | RSIR_EXTR | RSIR_BODR)) == 0;
 
   syslog(LOG_INFO, "t962: %s (0x%08lx), reset:%s%s%s%s\n",
          t962_part_name(id), (unsigned long)id,

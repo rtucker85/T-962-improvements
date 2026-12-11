@@ -302,6 +302,99 @@ static void test_settings_slots(void)
   sim_free(&s);
 }
 
+/* Console capture for the EEPROM test */
+
+static char g_con[8192];
+static size_t g_ncon;
+
+static void con_sink(void *ctx, const char *str, size_t len)
+{
+  (void)ctx;
+  if (g_ncon + len < sizeof(g_con))
+    {
+      memcpy(g_con + g_ncon, str, len);
+      g_ncon += len;
+      g_con[g_ncon] = '\0';
+    }
+}
+
+static void test_eeprom_backup(void)
+{
+  static struct sim_s s;
+  static uint8_t legacy[OVEN_NV_SIZE];
+  static char lines[8192];
+  int nlines = 0;
+
+  /* A legacy EEPROM is imported and shown, but left as it is */
+
+  sim_init(&s, T962_TC_MAX31855, 2, NULL);
+  s.console = con_sink;
+  sim_eeprom_legacy(&s);
+  memcpy(legacy, s.eeprom, sizeof(legacy));
+  g_ncon = 0;
+  sim_reset_controller(&s);
+  CHECK(s.oven.nv_legacy);
+  CHECK_EQ(s.oven.set.profile, 2);
+  CHECK(strstr(g_con, "imported from the legacy firmware") != NULL);
+  oven_nv_flush(&s.oven, 100000, true);
+  CHECK(memcmp(s.eeprom, legacy, sizeof(legacy)) == 0);
+
+  /* Keep the dump lines, as a user would */
+
+  for (char *l = strstr(g_con, "eeprom write"); l != NULL;
+       l = strstr(l + 1, "eeprom write"))
+    {
+      nlines++;
+    }
+
+  CHECK_EQ(nlines, OVEN_NV_SIZE / 16);
+  snprintf(lines, sizeof(lines), "%s", strstr(g_con, "eeprom write"));
+
+  /* The first change writes the whole new layout over it */
+
+  sim_cli(&s, "select profile 1");
+  oven_nv_flush(&s.oven, s.oven.now_ms + 3000, true);
+  CHECK(!s.oven.nv_legacy);
+  CHECK_EQ(s.eeprom[OVEN_NV_SLOT_A], 'T');
+  CHECK(memcmp(s.eeprom, legacy, sizeof(legacy)) != 0);
+  sim_reset_controller(&s);
+  CHECK(!s.oven.nv_legacy);
+  CHECK_EQ(s.oven.set.profile, 1);
+
+  /* Pasting the lines back restores the legacy EEPROM byte for byte,
+   * and nothing is saved over it before a restart
+   */
+
+  for (char *l = strtok(lines, "\n"); l != NULL; l = strtok(NULL, "\n"))
+    {
+      if (strncmp(l, "eeprom write", 12) == 0)
+        {
+          sim_cli(&s, l);
+        }
+    }
+
+  CHECK(s.oven.nv_raw);
+  CHECK(memcmp(s.eeprom, legacy, sizeof(legacy)) == 0);
+  sim_cli(&s, "select profile 3");
+  oven_nv_flush(&s.oven, s.oven.now_ms + 3000, true);
+  CHECK(memcmp(s.eeprom, legacy, sizeof(legacy)) == 0);
+
+  sim_reset_controller(&s);
+  CHECK(s.oven.nv_legacy);
+  CHECK_EQ(s.oven.set.profile, 2);
+
+  /* Bad input changes nothing */
+
+  g_ncon = 0;
+  sim_cli(&s, "eeprom write zz 00");
+  sim_cli(&s, "eeprom write f8 00112233445566778899");
+  CHECK(strstr(g_con, "failed") != NULL);
+  CHECK(memcmp(s.eeprom, legacy, sizeof(legacy)) == 0);
+
+  s.console = NULL;
+  sim_free(&s);
+}
+
 static void test_settings_items(void)
 {
   struct oven_settings_s set;
@@ -493,6 +586,7 @@ int main(void)
   test_profile_legacy();
   test_profile_pack();
   test_settings_slots();
+  test_eeprom_backup();
   test_settings_items();
   test_temp();
   test_pid();

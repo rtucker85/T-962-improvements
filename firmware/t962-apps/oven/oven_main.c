@@ -31,13 +31,16 @@
 #include <fcntl.h>
 #include <sched.h>
 #include <semaphore.h>
+#include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
 
+#include <nuttx/arch.h>
 #include <nuttx/input/buttons.h>
+#include <nuttx/sched.h>
 #include <nuttx/ioexpander/gpio.h>
 #include <nuttx/timers/pwm.h>
 #include <nuttx/timers/watchdog.h>
@@ -94,6 +97,29 @@ static struct oven_s g_oven;
 static struct oven_ui_s g_ui;
 static sem_t g_lock;
 static sem_t g_tick;
+
+/* For "sys": who holds the lock, and the longest each task has held it */
+
+enum
+{
+  WHO_SUP = 0,
+  WHO_CTL,
+  WHO_UI,
+  WHO_CLI,
+  WHO_COUNT
+};
+
+static const char *const g_who_name[WHO_COUNT] =
+{
+  "supervisor", "control", "ui", "command line"
+};
+
+static pid_t g_pid[WHO_COUNT];
+static uint32_t g_hold_max[WHO_COUNT];
+static uint32_t g_lock_at;
+static uint8_t g_lock_who;
+static uint32_t g_sup_late_max;
+static uint32_t g_boot_ms;
 
 #ifdef CONFIG_T962_OVEN_DEBUG
 /* debug hang <task>: hold the lock forever.  debug stall <task>: stop
@@ -288,14 +314,22 @@ static void sleep_until(uint32_t t)
     }
 }
 
-static void lock(void)
+static void locked(uint8_t who)
+{
+  g_lock_who = who;
+  g_lock_at = now_ms();
+}
+
+static void lock(uint8_t who)
 {
   while (sem_wait(&g_lock) < 0)
     {
     }
+
+  locked(who);
 }
 
-static bool lock_timeout(uint32_t ms)
+static bool lock_timeout(uint8_t who, uint32_t ms)
 {
   struct timespec ts;
 
@@ -316,11 +350,19 @@ static bool lock_timeout(uint32_t ms)
         }
     }
 
+  locked(who);
   return true;
 }
 
 static void unlock(void)
 {
+  uint32_t held = now_ms() - g_lock_at;
+
+  if (held > g_hold_max[g_lock_who])
+    {
+      g_hold_max[g_lock_who] = held;
+    }
+
   sem_post(&g_lock);
 }
 
@@ -337,11 +379,11 @@ static int open_dev(const char *path, int flags)
 }
 
 #ifdef CONFIG_T962_OVEN_DEBUG
-static void debug_point(volatile uint8_t *what)
+static void debug_point(volatile uint8_t *what, uint8_t who)
 {
   if (*what == DBG_HANG)
     {
-      lock();
+      lock(who);
       for (; ; )
         {
           sleep(1);
@@ -384,10 +426,77 @@ static bool debug_command(const char *line)
   *what = strcmp(verb, "hang") == 0 ? DBG_HANG : DBG_STALL;
   return true;
 }
-#  define DEBUG_POINT(w) debug_point(&(w))
+#  define DEBUG_POINT(w, who) debug_point(&(w), who)
 #else
-#  define DEBUG_POINT(w)
+#  define DEBUG_POINT(w, who)
 #endif
+
+/* sys [clear]: what the firmware itself is using */
+
+static bool sys_command(const char *line)
+{
+  struct mallinfo mi;
+
+  if (strncmp(line, "sys", 3) != 0 ||
+      (line[3] != '\0' && line[3] != ' ' && line[3] != '\n' &&
+       line[3] != '\r'))
+    {
+      return false;
+    }
+
+  if (strstr(line, "clear") != NULL)
+    {
+      memset(g_hold_max, 0, sizeof(g_hold_max));
+      g_sup_late_max = 0;
+      printf("sys: maxima cleared\n");
+      return true;
+    }
+
+  mi = mallinfo();
+  printf("Up %lu s, reset: %s.  Heap free %d bytes (largest %d).\n",
+         (unsigned long)((now_ms() - g_boot_ms) / 1000),
+         g_oven.reset_wdt ? "watchdog" : "normal", mi.fordblks,
+         mi.mxordblk);
+  printf("Task          stack used/size  lock held max\n");
+
+  for (int i = 0; i < WHO_COUNT; i++)
+    {
+      long used = -1;
+      long size = 0;
+
+#ifdef CONFIG_STACK_COLORATION
+      FAR struct tcb_s *tcb;
+
+      sched_lock();
+      tcb = nxsched_get_tcb(g_pid[i]);
+      if (tcb != NULL)
+        {
+          size = (long)tcb->adj_stack_size;
+          used = (long)up_check_tcbstack(tcb, tcb->adj_stack_size);
+        }
+
+      sched_unlock();
+#endif
+
+      if (used >= 0)
+        {
+          printf("%-13s %5ld/%-5ld     %4lu ms\n", g_who_name[i], used,
+                 size, (unsigned long)g_hold_max[i]);
+        }
+      else
+        {
+          printf("%-13s     -            %4lu ms\n", g_who_name[i],
+                 (unsigned long)g_hold_max[i]);
+        }
+    }
+
+  printf("Supervisor late by up to %lu ms (period %d ms).\n",
+         (unsigned long)g_sup_late_max, OVEN_PERIOD_MS);
+#ifndef CONFIG_STACK_COLORATION
+  printf("(Stack use needs CONFIG_STACK_COLORATION.)\n");
+#endif
+  return true;
+}
 
 /****************************************************************************
  * Tasks
@@ -399,10 +508,17 @@ static int supervisor_task(int argc, char *argv[])
 
   for (; ; )
     {
-      next += OVEN_PERIOD_MS;
-      DEBUG_POINT(g_dbg_sup);
+      uint32_t late = now_ms() - next;
 
-      if (lock_timeout(LOCK_TIMEOUT_MS))
+      if ((int32_t)late > 0 && late > g_sup_late_max)
+        {
+          g_sup_late_max = late;
+        }
+
+      next += OVEN_PERIOD_MS;
+      DEBUG_POINT(g_dbg_sup, WHO_SUP);
+
+      if (lock_timeout(WHO_SUP, LOCK_TIMEOUT_MS))
         {
           oven_supervise(&g_oven, now_ms());
           unlock();
@@ -433,8 +549,8 @@ static int control_task(int argc, char *argv[])
         {
         }
 
-      DEBUG_POINT(g_dbg_ctl);
-      lock();
+      DEBUG_POINT(g_dbg_ctl, WHO_CTL);
+      lock(WHO_CTL);
       oven_control(&g_oven, now_ms());
       ev = g_oven.events;
       g_oven.events = 0;
@@ -462,13 +578,13 @@ static int ui_task(int argc, char *argv[])
       bool changed;
 
       next += UI_PERIOD_MS;
-      DEBUG_POINT(g_dbg_ui);
+      DEBUG_POINT(g_dbg_ui, WHO_UI);
       if (p->buttons >= 0)
         {
           read(p->buttons, &keys, sizeof(keys));
         }
 
-      lock();
+      lock(WHO_UI);
       changed = oven_ui_step(&g_ui, &g_oven, (uint8_t)keys, now_ms());
       unlock();
 
@@ -493,6 +609,7 @@ int main(int argc, FAR char *argv[])
   uint8_t *fbmem = NULL;
   char line[160];
 
+  g_boot_ms = now_ms();
   printf("\nT-962 reflow oven controller\n");
 
   p->temp    = open_dev("/dev/temp", O_RDONLY);
@@ -539,6 +656,18 @@ int main(int argc, FAR char *argv[])
 
   oven_init(&g_oven, &g_hal, &g_limits);
   oven_ui_init(&g_ui, &g_oven, fbmem);
+
+  if (p->wdt >= 0)
+    {
+      int bywdt = 0;
+
+      if (ioctl(p->wdt, T962_WDIOC_RESETBYWDT, (unsigned long)&bywdt) >= 0 &&
+          bywdt)
+        {
+          oven_watchdog_reset(&g_oven);
+        }
+    }
+
   oven_supervise(&g_oven, now_ms());   /* Outputs to a known state */
 
   if (p->wdt >= 0)
@@ -547,21 +676,25 @@ int main(int argc, FAR char *argv[])
       ioctl(p->wdt, WDIOC_START, 0);
     }
 
-  if (task_create("oven_sup", SUPERVISOR_PRIO,
-                  CONFIG_T962_OVEN_TASK_STACKSIZE, supervisor_task,
-                  NULL) < 0 ||
-      task_create("oven_ctl", CONTROL_PRIO,
-                  CONFIG_T962_OVEN_TASK_STACKSIZE, control_task,
-                  NULL) < 0 ||
-      task_create("oven_ui", UI_PRIO,
-                  CONFIG_T962_OVEN_TASK_STACKSIZE, ui_task, NULL) < 0)
+  g_pid[WHO_CLI] = getpid();
+  g_pid[WHO_SUP] = task_create("oven_sup", SUPERVISOR_PRIO,
+                               CONFIG_T962_OVEN_TASK_STACKSIZE,
+                               supervisor_task, NULL);
+  g_pid[WHO_CTL] = task_create("oven_ctl", CONTROL_PRIO,
+                               CONFIG_T962_OVEN_TASK_STACKSIZE,
+                               control_task, NULL);
+  g_pid[WHO_UI]  = task_create("oven_ui", UI_PRIO,
+                               CONFIG_T962_OVEN_TASK_STACKSIZE, ui_task,
+                               NULL);
+
+  if (g_pid[WHO_SUP] < 0 || g_pid[WHO_CTL] < 0 || g_pid[WHO_UI] < 0)
     {
       /* Without the supervisor nothing feeds the watchdog: it resets */
 
       printf("oven: cannot start tasks: %d\n", errno);
     }
 
-  printf("Type help for the commands.\n");
+  printf("Type help for the commands, sys for the firmware itself.\n");
 
   /* The command line.  The console is canonical: read returns lines. */
 
@@ -583,7 +716,12 @@ int main(int argc, FAR char *argv[])
         }
 #endif
 
-      lock();
+      if (sys_command(line))
+        {
+          continue;
+        }
+
+      lock(WHO_CLI);
       oven_cli_line(&g_oven, line);
       unlock();
     }

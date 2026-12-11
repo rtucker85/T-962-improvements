@@ -20,7 +20,7 @@ are written and tested on the PC against a simulated oven.
 | `t962-apps/oven/core/` | The oven application core: plain C, no NuttX, also built on the PC |
 | `boards/t962sim/` | The same firmware on NuttX's PC target (`make sim`), its devices simulated |
 | `test/` | PC builds: HMI simulator, scenario runners, unit tests |
-| `tools/` | `mksplash.py`, which draws the boot splash |
+| `tools/` | `mksplash.py`, which draws the boot splash; `mkbitmaps.py`, which converts the legacy firmware's LCD bitmaps |
 
 ## Building
 
@@ -138,7 +138,9 @@ The limits are Kconfig options (`T962_OVEN_*`), not user settings. Setpoints
 are limited to the over-temperature limit minus the peak margin (275 °C).
 Manual mode caps the heater at 50 % and stops after 5 minutes. The watchdog
 (2 s) resets the board if the supervisor itself stops; the outputs are off
-from reset. Holding S for 2 s on the fault screen (or `fault clear`) leaves
+from reset. After a watchdog reset the LCD says so (any key dismisses the
+notice), the console prints it, and `status` and `sys` show `reset=watchdog`.
+Holding S for 2 s on the fault screen (or `fault clear`) leaves
 FAULT once the cause has gone.
 
 ### Front panel
@@ -157,6 +159,11 @@ Any key silences the done beep and the fault alarm. At power-up a splash
 (drawn by `tools/mksplash.py` into `core/oven_splash.c`) shows the firmware
 version for 2.5 s; any key skips it.
 
+The plot screens use the legacy firmware's graphics, converted by
+`tools/mkbitmaps.py` into `core/oven_bitmaps.c`: the grid with its degree
+and minute labels, and the key legends down the right edge. Profiles longer
+than 8 minutes are drawn compressed, with minute ticks in place of labels.
+
 ### Serial commands
 
 The legacy commands are kept, so `legacy/serial-control.py` still works:
@@ -164,10 +171,26 @@ The legacy commands are kept, so `legacy/serial-control.py` still works:
 `reflow`, `bake <C> [<s>]`, `stop`, `setting <id> <value>`,
 `dump profile <n>`, `values`, `quiet`. New: `fault [clear]`,
 `pid <kp> <ki> <kd>`, `manual <heat%> <fan%>`,
-`profile set <1|2> <s>:<C> ...`, `profile clear <1|2>`, and `status`, one
-line for scripts:
+`profile set <1|2> <s>:<C> ...`, `profile clear <1|2>`,
+`eeprom dump` and `eeprom write <offset> <hex>` (standby only, see
+Settings), and `status`, one line for scripts:
 
-    status mode=BAKE faults=NONE temp=54.8 set=120.0 heat=100 fan=3 run=19 profile=0
+    status mode=BAKE faults=NONE temp=54.8 set=120.0 heat=100 fan=3 run=19 profile=0 reset=normal
+
+On the NuttX builds, `sys [clear]` shows what the firmware itself uses:
+uptime, reset cause, free heap, each task's stack high-water mark (with
+`CONFIG_STACK_COLORATION`, on in the `oven` config), the longest each task
+has held the shared lock, and how late the supervisor's 250 ms tick has run:
+
+    Up 393 s, reset: normal.  Heap free 66694096 bytes (largest 66632232).
+    Task          stack used/size  lock held max
+    supervisor     2472/66736       63 ms
+    control        2792/66728       76 ms
+    ui             2120/66736       10 ms
+    command line   3256/67496        1 ms
+    Supervisor late by up to 21 ms (period 250 ms).
+
+(That is the PC build; its stacks and heap are larger than the board's.)
 
 Builds with `CONFIG_T962_OVEN_DEBUG` (the simulator's) also have
 `debug hang|stall supervisor|control|ui`, which hang a task holding the
@@ -198,8 +221,11 @@ The 256-byte EEPROM holds two settings slots (written alternately, each
 with a sequence number and CRC, so a power cut while saving keeps the
 previous settings) and two custom profiles of up to 42 points. On first
 boot after the legacy firmware, its settings (at 0x62) and custom profiles
-are imported and rewritten in the new layout. Settings are saved 2 s after
-the last change, never while running.
+are imported, but nothing is written until the first change is saved: the
+console prints the whole EEPROM as `eeprom write` lines first, so pasting
+them back restores the legacy contents (to go back to the old firmware).
+`eeprom dump` prints the same at any time. Settings are saved 2 s after the
+last change, never while running.
 
 ## Simulator and tests
 
@@ -293,10 +319,10 @@ limits are regression limits for the model.
 
 | | bringup | hwtest | oven | Of |
 |---|---|---|---|---|
-| Flash | 42.1 kB | 63.6 kB | 95.0 kB | 128 kB |
+| Flash | 42.1 kB | 63.7 kB | 102.3 kB | 128 kB |
 | Static RAM (.data + .bss) | 1.5 kB | 2.9 kB | 4.1 kB | 16 kB |
 
-The idle stack is 0.75 kB. The oven's four task stacks (5.4 kB) come from the
+The idle stack is 0.75 kB. The legacy bitmaps take 1.5 kB of flash. The oven's four task stacks (5.4 kB) come from the
 heap, which has about 11 kB at boot.
 
 NSH is not used; the oven has its own small command line.

@@ -70,7 +70,7 @@ enum
 /* Plot area */
 
 #define PX0           12          /* Y axis */
-#define PY0           55          /* X axis */
+#define PY0           57          /* X axis, as in the legacy grid */
 #define PX1           108         /* Right end, the column right of it */
 #define PCOL          110         /* holds values or key legends */
 #define PC_PER_PX     5           /* Degree C per pixel */
@@ -103,22 +103,6 @@ static void px(struct oven_ui_s *ui, int x, int y, bool on)
   else
     {
       *b &= (uint8_t)~(0x80 >> (x & 7));
-    }
-}
-
-static void hline(struct oven_ui_s *ui, int x0, int x1, int y)
-{
-  for (int x = x0; x <= x1; x++)
-    {
-      px(ui, x, y, true);
-    }
-}
-
-static void vline(struct oven_ui_s *ui, int x, int y0, int y1)
-{
-  for (int y = y0; y <= y1; y++)
-    {
-      px(ui, x, y, true);
     }
 }
 
@@ -227,16 +211,56 @@ static void plot_setup(struct oven_ui_s *ui, const struct oven_profile_s *p)
   ui->spp = (uint8_t)(spp < 5 ? 5 : spp > 255 ? 255 : spp);
 }
 
+/* Draw rows [0, rows) of a bitmap at x, y.  Transparent draws only its
+ * set pixels; opaque also clears, as the legacy LCD_BMPDisplay did.
+ */
+
+static void blit_mode(struct oven_ui_s *ui, const struct oven_bitmap_s *b,
+                      int x, int y, int rows, bool opaque)
+{
+  int stride = (b->w + 7) / 8;
+
+  for (int r = 0; r < rows && r < b->h; r++)
+    {
+      for (int c = 0; c < b->w; c++)
+        {
+          bool on = (b->data[r * stride + c / 8] & (0x80 >> (c % 8))) != 0;
+
+          if (on || opaque)
+            {
+              px(ui, x + c, y + r, on);
+            }
+        }
+    }
+}
+
+static void blit(struct oven_ui_s *ui, const struct oven_bitmap_s *b, int x,
+                 int y, int rows)
+{
+  blit_mode(ui, b, x, y, rows, false);
+}
+
+/* The key legend strip at the right edge, over the end of the grid */
+
+static void legend(struct oven_ui_s *ui, const struct oven_bitmap_s *b)
+{
+  blit_mode(ui, b, PCOL, 0, OVEN_LCD_H, true);
+}
+
+/* The legacy grid: 50 C rows, and minutes when the plot is at its
+ * native 5 s per pixel.  Longer profiles are drawn compressed, so their
+ * minute labels would be wrong: only ticks then.
+ */
+
 static void plot_axes(struct oven_ui_s *ui)
 {
-  vline(ui, PX0 - 1, 0, PY0);
-  hline(ui, PX0 - 1, PX1, PY0);
-  for (int c = 50; c <= 300; c += 50)
+  if (ui->spp == 5)
     {
-      px(ui, PX0 - 2, plot_y(OVEN_T16(c)), true);
-      px(ui, PX0 - 3, plot_y(OVEN_T16(c)), true);
+      blit(ui, &oven_bmp_graph, 0, 0, OVEN_LCD_H);
+      return;
     }
 
+  blit(ui, &oven_bmp_graph, 0, 0, PY0 + 1);
   for (int t = 60; (t / ui->spp) + PX0 <= PX1; t += 60)
     {
       px(ui, PX0 + t / ui->spp, PY0 + 1, true);
@@ -718,23 +742,17 @@ static void profile(struct oven_ui_s *ui, struct oven_s *o, uint8_t k)
   custom = n >= g_oven_nbuiltin;
   plot_setup(ui, &o->profiles[n]);
   plot_profile(ui, &o->profiles[n]);
+  legend(ui, &oven_bmp_select);
+  if (custom)
+    {
+      blit_mode(ui, &oven_bmp_f3edit, PCOL, 29, OVEN_LCD_H, true);
+    }
+
   text(ui, PX0 + 1, 0, o->profiles[n].name, false);
   if (o->profiles[n].n < 2)
     {
       text(ui, 40, 28, "EMPTY", false);
     }
-
-  text(ui, PCOL, LINE(1), "F1", true);
-  text(ui, PCOL, LINE(2), " <", false);
-  text(ui, PCOL, LINE(3), "F2", true);
-  text(ui, PCOL, LINE(4), " >", false);
-  if (custom)
-    {
-      text(ui, PCOL, LINE(5), "F3", true);
-      text(ui, PCOL, LINE(6), "ED", false);
-    }
-
-  text(ui, PCOL, BOTTOM, "OK", true);
 
   if (custom && (k & OVEN_KEY_F3))
     {
@@ -800,13 +818,7 @@ static void edit(struct oven_ui_s *ui, struct oven_s *o, uint8_t k)
 
   textf(ui, PX0 + 1, 0, false, "%3us %3u`", ui->sel * 10u,
         ui->grid[ui->sel]);
-  text(ui, PCOL, LINE(1), "F1", true);
-  text(ui, PCOL, LINE(2), "F2", true);
-  text(ui, PCOL, LINE(3), "<>", false);
-  text(ui, PCOL, LINE(4), "F3", true);
-  text(ui, PCOL, LINE(5), "F4", true);
-  text(ui, PCOL, LINE(6), "-+", false);
-  text(ui, PCOL - 6, BOTTOM, "SAV", true);
+  legend(ui, &oven_bmp_edit);
 
   if (k & OVEN_KEY_S)
     {
@@ -843,19 +855,25 @@ static void reflow(struct oven_ui_s *ui, struct oven_s *o, uint8_t k)
 
   plot_profile(ui, p);
   plot_trace(ui);
+  if (run)
+    {
+      legend(ui, &oven_bmp_stop);
+    }
+
   text(ui, PX0 + 1, 0, p->name, false);
-  text(ui, PCOL, LINE(1), "SET", false);
-  text(ui, PCOL, LINE(1) + 6, deg(t, sizeof(t), run ? o->ctl.setpoint :
-                                  T962_TEMP_INVALID), false);
-  text(ui, PCOL, LINE(3), "ACT", false);
-  text(ui, PCOL, LINE(3) + 6, deg(t, sizeof(t), o->temps.control), false);
-  text(ui, PCOL, LINE(5), "RUN", false);
-  textf(ui, PCOL, LINE(5) + 6, false, "%03lu",
+  /* Values above the stop key's legend (rows 50..63) */
+
+  text(ui, PCOL, 8, "SET", false);
+  text(ui, PCOL, 14, deg(t, sizeof(t), run ? o->ctl.setpoint :
+                         T962_TEMP_INVALID), false);
+  text(ui, PCOL, 22, "ACT", false);
+  text(ui, PCOL, 28, deg(t, sizeof(t), o->temps.control), false);
+  text(ui, PCOL, 36, "RUN", false);
+  textf(ui, PCOL, 42, false, "%03lu",
         (unsigned long)(o->ctl.run_ms / 1000 % 1000));
 
   if (run)
     {
-      text(ui, PCOL - 6, BOTTOM, "STP", true);
       if (k & OVEN_KEY_S)
         {
           oven_stop(o);
@@ -1010,9 +1028,28 @@ bool oven_ui_step(struct oven_ui_s *ui, struct oven_s *o, uint8_t held,
         }
     }
 
+  /* After a watchdog reset: a notice until a key is pressed */
+
+  if (o->reset_wdt && !ui->wdt_seen && ui->screen != UI_SPLASH &&
+      pressed != 0)
+    {
+      ui->wdt_seen = true;
+      k = 0;
+      pressed = 0;
+    }
+
   memset(ui->fb, 0, OVEN_LCD_SIZE);
 
-  if (ui->screen == UI_SPLASH && mode != OVEN_FAULT)
+  if (o->reset_wdt && !ui->wdt_seen && ui->screen != UI_SPLASH &&
+      mode != OVEN_FAULT)
+    {
+      textf(ui, -1, 0, true, " WATCHDOG RESET ");
+      textf(ui, -1, LINE(2), false, "THE CONTROLLER HUNG");
+      textf(ui, -1, LINE(3), false, "AND WAS RESTARTED.");
+      textf(ui, -1, LINE(4), false, "THE HEATER IS OFF.");
+      textf(ui, -1, BOTTOM, true, "PRESS ANY KEY");
+    }
+  else if (ui->screen == UI_SPLASH && mode != OVEN_FAULT)
     {
       memcpy(ui->fb, oven_splash, OVEN_LCD_SIZE);
       textf(ui, -1, BOTTOM, false, "%.21s", OVEN_VERSION);

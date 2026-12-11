@@ -207,6 +207,7 @@ static void tick(struct sim_s *s)
       s->wdt_resets++;
       hal_console(s, "\n*** WATCHDOG RESET ***\n", 24);
       sim_reset_controller(s);
+      oven_watchdog_reset(&s->oven);
     }
 }
 

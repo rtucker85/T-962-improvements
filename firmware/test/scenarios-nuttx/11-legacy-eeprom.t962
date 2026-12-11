@@ -1,7 +1,26 @@
-# First boot after the legacy firmware: its settings are imported
+# First boot after the legacy firmware: its settings are imported and its
+# EEPROM printed as restore lines, but left in the old layout until a
+# setting changes, so the old firmware could still be flashed back
 eeprom legacy
 wait 2
 expect profile == 2
+expect console imported from the legacy firmware
+expect console eeprom write 60
 mark
 cli dump profile 5
 expect console CUSTOM #1
+mark
+cli debug hang supervisor
+wait 3
+expect wdt == 1
+wait 2
+expect console imported from the legacy firmware
+expect profile == 2
+# The first change converts it
+cli select profile 1
+wait 3
+mark
+cli debug hang supervisor
+wait 5
+expect wdt == 2
+expect profile == 1

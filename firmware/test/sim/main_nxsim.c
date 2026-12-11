@@ -99,6 +99,7 @@ struct nx_s
   bool ready;                       /* Prompt seen this boot */
   int boots;
   int wdt_resets;
+  bool wdt_pending;                 /* Next boot follows a watchdog reset */
   int bad_exit;                     /* Exit status if it died otherwise */
 
   /* Time: NuttX ms since its boot, plus the time of earlier boots */
@@ -389,7 +390,8 @@ static void request(struct nx_s *nx, char *line)
   switch (cmd)
     {
       case 'H':
-        reply(nx, "OK");
+        reply(nx, "OK %s", nx->wdt_pending ? "watchdog" : "power");
+        nx->wdt_pending = false;
         break;
 
       case 'T':
@@ -634,6 +636,7 @@ static bool nx_poll(struct nx_s *nx, int wait_ms)
       if (WIFEXITED(status) && WEXITSTATUS(status) == EXIT_WATCHDOG)
         {
           nx->wdt_resets++;
+          nx->wdt_pending = true;
           if (!nx->quiet)
             {
               fprintf(stderr, "[%8.2f] nxsim: watchdog reset\n",
@@ -1260,6 +1263,7 @@ static void nx_reset_state(struct nx_s *nx, uint8_t src, uint8_t ntc)
   nx->link = -1;
   nx->boots = 0;
   nx->wdt_resets = 0;
+  nx->wdt_pending = false;
   nx->bad_exit = 0;
   nx->now_ms = 0;
   nx->base_ms = 0;
