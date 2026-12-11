@@ -1,0 +1,5 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "LTC1983ES6-3") (type "KiCad") (uri "${KIPRJMOD}/../library/LTC1983ES6-3.kicad_sym") (options "") (descr "LTC1983-3 -3V charge pump"))
+	(lib (name "MAX31850JATB_") (type "KiCad") (uri "${KIPRJMOD}/../library/MAX31850JATB_.kicad_sym") (options "") (descr "MAX31850 1-Wire thermocouple converter"))
+)
