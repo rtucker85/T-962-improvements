@@ -1,0 +1,10 @@
+#
+# For a description of the syntax of this configuration file,
+# see the file kconfig-language.txt in the NuttX tools repository.
+#
+# T-962 reflow oven controller (stock board, LPC2134/01 or LPC2144).
+#
+
+if ARCH_BOARD_CUSTOM
+
+endif

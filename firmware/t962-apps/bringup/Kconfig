@@ -1,0 +1,32 @@
+#
+# For a description of the syntax of this configuration file,
+# see the file kconfig-language.txt in the NuttX tools repository.
+#
+
+config T962_BRINGUP
+	tristate "T-962 board bring-up"
+	default n
+	---help---
+		Minimal start-up program for bringing up NuttX on the T-962
+		controller: prints the heap layout and a heartbeat with the free
+		heap.  Use it as CONFIG_INIT_ENTRYPOINT="bringup_main".
+
+if T962_BRINGUP
+
+config T962_BRINGUP_PROGNAME
+	string "Program name"
+	default "bringup"
+
+config T962_BRINGUP_PRIORITY
+	int "Task priority"
+	default 100
+
+config T962_BRINGUP_STACKSIZE
+	int "Stack size"
+	default DEFAULT_TASK_STACKSIZE
+
+config T962_BRINGUP_PERIOD
+	int "Heartbeat period (seconds)"
+	default 5
+
+endif

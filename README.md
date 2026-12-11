@@ -40,6 +40,10 @@ The system fan is very noisy an can be turned of most of the time. The custom fi
 
 ### New firmware
 
+> **Rewrite in progress:** a new firmware based on Apache NuttX lives in
+> [`firmware/`](firmware/README.md). The firmware described below has moved
+> to [`legacy/`](legacy/) (build it from there with `make`).
+
 The firmware was originally built with LPCXpresso 7.5.0 as I've never dealt with the LPC2000-series NXP microcontrollers before so I just wanted something that wouldn't require TOO much of work to actually produce a flashable image. Philips LPC2000 Flash Utility v2.2.3 was used to flash the controller through the ISP header present on the board.
 
 LPCXpresso requires activation but is free for everything but large code sizes (the limit is larger than the 128kB flash size on this controller anyway so it's not really an issue). The flash utility unfortunately only runs on Windows but Flash Magic is an alternative (see Wiki for more flashing instructions).

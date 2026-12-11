@@ -1,0 +1,7 @@
+# NuttX build products in our board and apps directories
+.built
+.depend
+.kconfig
+Make.dep
+*.tmp
+/t962-apps/Kconfig

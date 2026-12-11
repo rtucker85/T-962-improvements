@@ -1,0 +1,74 @@
+From: T-962 firmware
+Subject: [PATCH] arch/lpc214x: add an early board initialization hook
+
+Call lpc214x_boardinitialize() from lpc214x_head.S once .bss and .data are
+set up, before the console and the OS start, so a board can put its outputs
+in a safe state. Every lpc214x board now provides it; the two in-tree boards get an empty one.
+---
+diff --git a/arch/arm/src/lpc214x/lpc214x_head.S b/arch/arm/src/lpc214x/lpc214x_head.S
+index 5f253315..3dddffb2 100644
+--- a/arch/arm/src/lpc214x/lpc214x_head.S
++++ b/arch/arm/src/lpc214x/lpc214x_head.S
+@@ -566,6 +566,14 @@ __start:
+ 	/* Perform early serial initialization */
+ 
+ 	mov	fp, #0
++
++	/* Let the board put its pins in a safe state as early as possible
++	 * (stack, .bss and .data are ready).  Every board must provide
++	 * lpc214x_boardinitialize(), even if it does nothing.
++	 */
++
++	bl	lpc214x_boardinitialize
++
+ #ifdef USE_EARLYSERIALINIT
+ 	bl	arm_earlyserialinit
+ #endif
+diff --git a/boards/arm/lpc214x/mcu123-lpc214x/src/lpc2148_boardinit.c b/boards/arm/lpc214x/mcu123-lpc214x/src/lpc2148_boardinit.c
+index 655f2ca2..4a0988fb 100644
+--- a/boards/arm/lpc214x/mcu123-lpc214x/src/lpc2148_boardinit.c
++++ b/boards/arm/lpc214x/mcu123-lpc214x/src/lpc2148_boardinit.c
+@@ -70,6 +70,19 @@
+  * Public Functions
+  ****************************************************************************/
+ 
++/****************************************************************************
++ * Name: lpc214x_boardinitialize
++ *
++ * Description:
++ *   Called from lpc214x_head.S before the console and the OS are
++ *   initialized.  Nothing to do on this board.
++ *
++ ****************************************************************************/
++
++void lpc214x_boardinitialize(void)
++{
++}
++
+ /****************************************************************************
+  * Name: board_late_initialize
+  *
+diff --git a/boards/arm/lpc214x/zp214xpa/src/lpc2148_boardinit.c b/boards/arm/lpc214x/zp214xpa/src/lpc2148_boardinit.c
+index 06020ea8..c2c3bc2a 100644
+--- a/boards/arm/lpc214x/zp214xpa/src/lpc2148_boardinit.c
++++ b/boards/arm/lpc214x/zp214xpa/src/lpc2148_boardinit.c
+@@ -41,6 +41,19 @@
+  * Public Functions
+  ****************************************************************************/
+ 
++/****************************************************************************
++ * Name: lpc214x_boardinitialize
++ *
++ * Description:
++ *   Called from lpc214x_head.S before the console and the OS are
++ *   initialized.  Nothing to do on this board.
++ *
++ ****************************************************************************/
++
++void lpc214x_boardinitialize(void)
++{
++}
++
+ /****************************************************************************
+  * Name: board_late_initialize
+  *

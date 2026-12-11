@@ -1,0 +1,10 @@
+############################################################################
+# t962-apps/bringup/Make.defs
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+############################################################################
+
+ifneq ($(CONFIG_T962_BRINGUP),)
+CONFIGURED_APPS += $(APPDIR)/external/bringup
+endif
