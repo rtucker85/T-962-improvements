@@ -1,10 +1,104 @@
-﻿T-962 reflow oven improvements
+T-962 reflow oven improvements
 ==============================
-Custom firmware for the cheap T-962 reflow oven utilizing the _existing_ controller hardware.
+Custom firmware and documentation for the cheap T-962 reflow oven, using its
+_existing_ controller board.
 
- - [Wiki] for more info
- - [Hackaday post]
- - We have [Travis-CI] in place to build pull requests
+This fork adds two pieces of work to the original project:
+
+- **The controller board, redrawn in KiCad** ([`hardware/`](hardware/)): a
+  KiCad schematic of the stock board, checked against the original
+  `schematic-T962.pdf` (T962A v0.2), plus the thermocouple interfaces the
+  new firmware supports.
+- **A new firmware, written from the ground up on
+  [Apache NuttX](https://nuttx.apache.org/)** ([`firmware/`](firmware/README.md)),
+  with a PC simulator of the oven so it can be developed and tested without
+  one.
+
+The original firmware is kept, unchanged, in [`legacy/`](legacy/).
+
+> **Status:** the new firmware builds for the oven and passes its tests on
+> the PC, but **it has not run on an oven yet**. Use `legacy/` for real work
+> until it has.
+
+## Hardware: the KiCad redraw
+
+[`hardware/T-962/`](hardware/T-962/) is a hierarchical KiCad schematic of the
+controller, one sheet per block: CPU (LPC2134), PSU, keypad, LCD (KS0108
+128x64), EEPROM (AT24C02), outputs (heater SSR and cooling fan TRIAC
+drivers), system fan and thermocouples. A PDF export is in
+[`hardware/T-962/Output/`](hardware/T-962/Output/).
+
+It was drawn from the manufacturer's schematic and corrected where that
+disagrees with the board (keypad S-key network, buzzer polarity, 74HC04
+pinout, connector pin order, designators). It also documents:
+
+- the community mods the firmware relies on: a DS18B20 cold-junction
+  sensor on P0.7 and system fan control on the AD0 test point;
+- an upgraded thermocouple front end: MAX31850K converters on the 1-Wire
+  bus alongside the stock TLC272 amplifiers, and an LTC1983 -3 V rail for
+  the op-amps. (The firmware also supports MAX31855 behind an SC18IS602B
+  I2C-SPI bridge, as in the legacy firmware; that option is not drawn.)
+
+Local symbols and footprints are in [`hardware/library/`](hardware/library/).
+There is no PCB layout yet.
+
+## Firmware: NuttX from the ground up
+
+[`firmware/`](firmware/README.md) is a new firmware, not a port of the old
+one. The highlights:
+
+- **NuttX on the LPC2134** (128 kB flash, 16 kB RAM): an out-of-tree board
+  with proper drivers for everything on the controller: PWM heater and
+  fan, watchdog, keypad, KS0108 LCD frame buffer, EEPROM, buzzer, system
+  fan, and all three thermocouple paths behind one `/dev/temp`. Heater and
+  fan are forced off from reset, before the OS starts.
+- **Safety first**: a supervisor task, separate from the control loop, is
+  the only thing that drives the heater and the watchdog. It trips on over
+  temperature (300 °C), thermocouple faults, missing readings, a heater
+  that is stuck on or does not heat, sensors that disagree, and a hung
+  control loop. If the supervisor itself hangs, the watchdog resets the
+  board.
+- **Better control**: fixed-point PID with anti-windup, derivative on the
+  measurement and setpoint look-ahead; control on the hottest selected
+  thermocouple; per-thermocouple calibration.
+- **Profiles** as (time, temperature) points, the original built-in
+  profiles, and two custom profiles editable from the keypad or the serial
+  port.
+- **Compatible with the original**: it imports the old EEPROM settings and
+  profiles, keeps the serial commands and CSV log format (so
+  `legacy/serial-control.py` still works), and the same LCD menus.
+- **Bake** with preheat and timer, and a capped, time-limited **manual**
+  mode for tuning.
+- **Tested without an oven**: the application core is plain C that also
+  builds on a PC, where it runs against a thermal model of the oven and
+  its sensors:
+  - `t962-sim`, an HMI simulator: the LCD and keys, heater and fan, a live
+    temperature chart, the serial console and one-key fault injection
+    (broken thermocouples, stuck heater, dead fan, open drawer, hung
+    tasks);
+  - `t962-simh`, a scenario runner with scripted tests of reflow, bake,
+    manual mode, every fault, the watchdog, the command line and the
+    EEPROM import;
+  - unit tests.
+
+Quick start:
+
+    git submodule update --init
+    cd firmware
+    make CONFIG=oven            # firmware image: nuttx/nuttx.hex
+    make -C test && test/build/t962-sim   # the simulator (needs SDL2)
+    make -C test test                      # all tests
+
+See [`firmware/README.md`](firmware/README.md) for flashing, the drivers,
+the commands, settings, safety limits and the simulator.
+
+## The original project
+
+Everything below is from the original README and describes the legacy
+firmware and the hardware mods. The mods still apply to the new firmware.
+
+- [Wiki] for more info
+- [Hackaday post]
 
 ### Introduction
 
@@ -38,17 +132,17 @@ The system fan is very noisy an can be turned of most of the time. The custom fi
 
 [Wiki: system fan PWM mod](https://github.com/UnifiedEngineering/T-962-improvements/wiki/System-fan-control)
 
-### New firmware
+### Legacy firmware
 
-> **Rewrite in progress:** a new firmware based on Apache NuttX lives in
-> [`firmware/`](firmware/README.md). The firmware described below has moved
-> to [`legacy/`](legacy/) (build it from there with `make`).
+> This section describes the legacy firmware, now in [`legacy/`](legacy/)
+> (build it from there with `make`). For the new firmware see
+> [`firmware/`](firmware/README.md).
 
 The firmware was originally built with LPCXpresso 7.5.0 as I've never dealt with the LPC2000-series NXP microcontrollers before so I just wanted something that wouldn't require TOO much of work to actually produce a flashable image. Philips LPC2000 Flash Utility v2.2.3 was used to flash the controller through the ISP header present on the board.
 
 LPCXpresso requires activation but is free for everything but large code sizes (the limit is larger than the 128kB flash size on this controller anyway so it's not really an issue). The flash utility unfortunately only runs on Windows but Flash Magic is an alternative (see Wiki for more flashing instructions).
 
-With help from the community the project now also builds standalone using the standard `gcc-arm-none-eabi` toolchain, see `COMPILING.md` for more information.
+With help from the community the project now also builds standalone using the standard `gcc-arm-none-eabi` toolchain, see [`legacy/COMPILING.md`](legacy/COMPILING.md) for more information.
 
 The MCU in this particular oven is an LPC2134/01 with 128kB flash/16kB RAM, stated to be capable of running at up to 60MHz. Unfortunately the PLL in this chip is not that clever so with the supplied XTAL at 11.0592MHz we can only reach 55.296MHz (5x multiplier). Other variants exist, the [Wiki] has more information about this.
 
@@ -62,10 +156,9 @@ This is very much a quick hack to get only the basic functionality needed up and
 Happy hacking!
 
 # Acknowledgements
-This project is using the [C PID Library - Version 1.0.1, GPLv3]
+The legacy firmware uses the [C PID Library - Version 1.0.1, GPLv3]. The new firmware is built on [Apache NuttX](https://nuttx.apache.org/) (Apache-2.0) and reuses the legacy LCD font.
 
 [wiki]: https://github.com/UnifiedEngineering/T-962-improvements/wiki
-[Travis-CI]: https://travis-ci.org/UnifiedEngineering/T-962-improvements
 [Flashing firmware]: https://github.com/UnifiedEngineering/T-962-improvements/wiki/Flashing-the-LPC21xx-controller
 [DS18B20]: http://datasheets.maximintegrated.com/en/ds/DS18B20.pdf
 [hackaday post]: http://hackaday.com/2014/11/27/improving-the-t-962-reflow-oven/
