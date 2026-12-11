@@ -21,7 +21,6 @@ NUTTX       := nuttx
 APPS        := apps
 BOARD_DIR   := boards/t962
 CONFIG_DIR  := $(BOARD_DIR)/configs/$(CONFIG)
-PATCHES     := $(sort $(wildcard patches/nuttx/*.patch))
 
 # lpc21isp settings: the oven's ISP header (J1) on a 3.3 V USB-serial
 # adapter.  Hold P0.14 (ISP) low during reset to enter the boot loader,
@@ -36,24 +35,15 @@ XTAL_KHZ    := 11059
 HEX         := $(NUTTX)/nuttx.hex
 ELF         := $(NUTTX)/nuttx
 
-.PHONY: all build setup patch reconfigure menuconfig savedefconfig size \
+.PHONY: all build setup reconfigure menuconfig savedefconfig size \
         flash clean distclean
 
 all: build
 
-# Apply our NuttX patches (once) and link our apps into the apps tree.
+# Link our apps into the apps tree.  Our NuttX changes are commits on
+# the nuttx submodule's branch (github.com/rtucker85/nuttx, master).
 
-setup: patch $(APPS)/external
-
-patch:
-	@for p in $(PATCHES); do \
-	  if git -C $(NUTTX) apply --reverse --check ../$$p 2>/dev/null; then \
-	    :; \
-	  else \
-	    echo "Applying $$p"; \
-	    git -C $(NUTTX) apply ../$$p || exit 1; \
-	  fi; \
-	done
+setup: $(APPS)/external
 
 $(APPS)/external:
 	ln -sfn ../t962-apps $@

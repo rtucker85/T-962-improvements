@@ -1,8 +1,9 @@
 [submodule "firmware/nuttx"]
 	path = firmware/nuttx
-	url = https://github.com/apache/nuttx.git
+	url = https://github.com/rtucker85/nuttx.git
 	shallow = true
 	ignore = dirty
+	branch = master
 [submodule "firmware/apps"]
 	path = firmware/apps
 	url = https://github.com/apache/nuttx-apps.git

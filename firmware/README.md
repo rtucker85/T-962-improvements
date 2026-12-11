@@ -13,8 +13,8 @@ are written and tested on the PC against a simulated oven.
 
 | Path | What |
 |---|---|
-| `nuttx/`, `apps/` | NuttX and nuttx-apps, git submodules pinned to `nuttx-13.1.1` |
-| `patches/nuttx/` | Our changes to NuttX, applied by `make` (written to be sent upstream) |
+| `nuttx/` | NuttX, a git submodule on [rtucker85/nuttx](https://github.com/rtucker85/nuttx) `master`: release `nuttx-13.1.1` plus our commits (see [NuttX changes](#nuttx-changes)) |
+| `apps/` | nuttx-apps, a git submodule pinned to `nuttx-13.1.1` |
 | `boards/t962/` | Out-of-tree NuttX board: clocks, pin map, start-up, configs |
 | `t962-apps/` | Our applications, linked into the apps tree as `apps/external` |
 | `t962-apps/oven/core/` | The oven application core: plain C, no NuttX, also built on the PC |
@@ -27,7 +27,7 @@ Needs `arm-none-eabi-gcc`, `make` and kconfig-frontends (`kconfig-conf`,
 
     git submodule update --init
     cd firmware
-    make                    # applies patches, configures 'bringup', builds
+    make                    # configures 'bringup', builds
     make CONFIG=<name>      # another config from boards/t962/configs/
     make menuconfig         # then 'make savedefconfig' to keep the change
     make size
@@ -55,7 +55,7 @@ lpc21isp writes the vector checksum the boot ROM needs. The console runs at
   after reset, before the console or the OS start. All other outputs are set
   then too (see `boards/t962/src/t962.h`).
 - UART1 is disabled because its pins are the heater and fan outputs. Upstream
-  NuttX always claimed them; patch 0001 makes UART1 optional.
+  NuttX always claimed them; our NuttX branch makes UART1 optional.
 - The top 32 bytes of RAM are left free for the boot ROM's IAP routines.
 - The red LED (P0.31) shows OS status: on once the OS is running, blinking
   after a crash. A crash also forces the heater and fan off.
@@ -261,9 +261,17 @@ heap, which has about 11 kB at boot.
 
 NSH is not used; the oven has its own small command line.
 
-## Upstream patches
+## NuttX changes
 
-| Patch | Why |
+The `nuttx` submodule follows `master` of
+[rtucker85/nuttx](https://github.com/rtucker85/nuttx): the `nuttx-13.1.1`
+release with these commits on top, each written to be sent upstream.
+
+| Commit | Why |
 |---|---|
-| `0001-lpc214x-make-UART1-optional` | UART1's pins are the heater and fan outputs |
-| `0002-lpc214x-early-board-init-hook` | Lets the board set safe output levels before the OS starts |
+| `arch/lpc214x: make UART1 optional` | UART1's pins are the heater and fan outputs |
+| `arch/lpc214x: add an early board initialization hook` | Lets the board set safe output levels before the OS starts |
+
+It also carries some earlier fixes for other boards (SAM3/4 TWI and HSMCI
+warnings, s32k3, the at24xx erase state ioctl, MT25Q512 flash). They don't
+affect the T-962 build.
