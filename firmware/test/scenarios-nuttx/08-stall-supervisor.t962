@@ -1,0 +1,7 @@
+# The supervisor stops without the lock: the watchdog again
+cli bake 150
+wait 40
+cli debug stall supervisor
+wait 2.6
+expect wdt == 1
+expect heat == 0

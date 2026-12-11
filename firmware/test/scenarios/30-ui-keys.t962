@@ -1,5 +1,9 @@
 # The front panel: S runs the profile, S stops it; bake from its screen
-wait 2
+# A key during the boot splash only skips it
+wait 1
+press S
+wait 1
+expect mode STANDBY
 press S
 wait 1
 expect mode REFLOW

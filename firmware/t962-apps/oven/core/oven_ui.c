@@ -52,7 +52,8 @@ enum
   UI_MANUAL,
   UI_PROFILE,
   UI_EDIT,
-  UI_REFLOW
+  UI_REFLOW,
+  UI_SPLASH
 };
 
 #define CW            6           /* Character cell */
@@ -64,6 +65,7 @@ enum
 #define REPEAT_EVERY  100
 #define HOLD_START    1000        /* Hold S this long to start */
 #define HOLD_CLEAR    2000        /* ... or to clear a fault */
+#define SPLASH_MS     2500        /* Boot splash, any key skips it */
 
 /* Plot area */
 
@@ -912,7 +914,7 @@ void oven_ui_init(struct oven_ui_s *ui, struct oven_s *o, uint8_t *fb)
 {
   memset(ui, 0, sizeof(*ui));
   ui->fb = fb;
-  ui->screen = UI_HOME;
+  ui->screen = UI_SPLASH;
   ui->bake_c = (int16_t)o->set.bake_setpoint;
   ui->bake_min = -1;
   ui->man_fan = 0;
@@ -987,9 +989,35 @@ bool oven_ui_step(struct oven_ui_s *ui, struct oven_s *o, uint8_t held,
       k = 0;
     }
 
+  /* Boot splash: until it times out, a key is pressed (and used up) or
+   * the oven starts doing something.
+   */
+
+  if (ui->screen == UI_SPLASH)
+    {
+      if (ui->splash_until == 0)
+        {
+          ui->splash_until = (now_ms + SPLASH_MS) | 1;
+        }
+
+      if (pressed != 0 || mode != OVEN_IDLE ||
+          (int32_t)(now_ms - ui->splash_until) >= 0)
+        {
+          go(ui, UI_HOME);
+
+          k = 0;
+          pressed = 0;
+        }
+    }
+
   memset(ui->fb, 0, OVEN_LCD_SIZE);
 
-  if (mode == OVEN_FAULT)
+  if (ui->screen == UI_SPLASH && mode != OVEN_FAULT)
+    {
+      memcpy(ui->fb, oven_splash, OVEN_LCD_SIZE);
+      textf(ui, -1, BOTTOM, false, "%.21s", OVEN_VERSION);
+    }
+  else if (mode == OVEN_FAULT)
     {
       fault(ui, o, held);
     }

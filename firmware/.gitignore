@@ -5,3 +5,6 @@
 Make.dep
 *.tmp
 /t962-apps/Kconfig
+
+# The PC build (make sim)
+/build/

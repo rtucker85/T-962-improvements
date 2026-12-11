@@ -1,0 +1,10 @@
+# Settings written through /dev/eeprom survive a watchdog reset
+wait 1
+cli select profile 2
+wait 3
+expect profile == 2
+cli debug hang supervisor
+wait 3
+expect wdt == 1
+wait 2
+expect profile == 2

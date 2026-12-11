@@ -1,0 +1,20 @@
+# A whole reflow through the real tasks and devices, with the console
+# busy the whole time: no fault, the run ends and the heater is off
+wait 3
+cli reflow
+wait 1
+expect mode REFLOW
+expect heat > 0
+wait 60
+cli values
+cli list profiles
+wait 60
+cli status
+cli values
+waitfor console Done 400
+expect nofault
+expect peak > 220
+expect peak < 260
+waitfor mode STANDBY 5
+expect heat == 0
+expect wdt == 0

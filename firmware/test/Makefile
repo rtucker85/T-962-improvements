@@ -9,6 +9,8 @@
 #   make test       unit tests, then every scenario in scenarios/
 #   make sim        t962-sim, the HMI simulator (needs SDL2)
 #   make simh       t962-simh, the headless scenario runner
+#   make nxsim      t962-nxsim, the simulator for the real NuttX firmware
+#   make nxsim-test run scenarios-nuttx/ against it (firmware: make sim)
 #   make clean
 #
 ############################################################################
@@ -40,13 +42,17 @@ vpath %.c $(CORE) sim unit
 
 SCENARIOS := $(sort $(wildcard scenarios/*.t962))
 
-.PHONY: all sim simh unit test clean
+.PHONY: all sim simh unit test nxsim nxsim-test clean
 
-all: simh unit $(if $(SDL_LIBS),sim)
+NXSIM_ELF ?= ../build/sim/nuttx/nuttx
+NX_SCENARIOS := $(sort $(wildcard scenarios-nuttx/*.t962))
+
+all: simh unit nxsim $(if $(SDL_LIBS),sim)
 
 simh: $(BUILD)/t962-simh
 sim: $(BUILD)/t962-sim
 unit: $(BUILD)/unit-tests
+nxsim: $(BUILD)/t962-nxsim
 
 $(BUILD):
 	mkdir -p $@
@@ -63,12 +69,18 @@ $(BUILD)/t962-simh: $(BUILD)/main_headless.o $(SIM_OBJS) $(CORE_OBJS)
 $(BUILD)/t962-sim: $(BUILD)/main_sdl.o $(SIM_OBJS) $(CORE_OBJS)
 	$(CC) $(CFLAGS) -o $@ $^ $(SDL_LIBS) $(LDLIBS)
 
+$(BUILD)/t962-nxsim: $(BUILD)/main_nxsim.o $(SIM_OBJS) $(CORE_OBJS)
+	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS) -lutil
+
 $(BUILD)/unit-tests: $(UNIT_OBJS) $(SIM_OBJS) $(CORE_OBJS)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
 test: unit simh
 	$(BUILD)/unit-tests
 	$(BUILD)/t962-simh -q $(SCENARIOS)
+
+nxsim-test: nxsim
+	$(BUILD)/t962-nxsim -q $(NXSIM_ELF) $(NX_SCENARIOS)
 
 clean:
 	rm -rf $(BUILD)

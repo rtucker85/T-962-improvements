@@ -8,6 +8,8 @@ config T962_OVEN
 	default n
 	depends on T962_TEMP && PWM && WATCHDOG && INPUT_BUTTONS && \
 	           DEV_GPIO && EEPROM && VIDEO_FB
+	select PRIORITY_INHERITANCE
+	select FB_UPDATE
 	---help---
 		The oven: reflow profiles, bake and manual modes with PID
 		control, a safety supervisor, the LCD user interface and the
@@ -42,6 +44,14 @@ config T962_OVEN_PWM_HZ
 		Both loads share the PWM period.  The heater SSR and the fan's
 		triac switch at mains zero crossings, so keep this well below
 		the mains frequency.
+
+config T962_OVEN_DEBUG
+	bool "Test commands (debug hang ...)"
+	default n
+	---help---
+		Adds console commands that hang or stall the oven's tasks on
+		purpose, to test that the supervisor and the watchdog catch it.
+		For the simulator build; never on a real oven.
 
 config T962_OVEN_WATCHDOG_MS
 	int "Watchdog timeout (ms)"

@@ -1,0 +1,12 @@
+# The real firmware boots: splash on /dev/fb0, idle, heater off
+wait 1
+expect frames > 0
+expect mode STANDBY
+expect nofault
+expect heat == 0
+expect boots == 1
+mark
+cli about
+expect console T-962
+cli values
+expect console Control:

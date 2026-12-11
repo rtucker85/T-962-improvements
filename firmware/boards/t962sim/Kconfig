@@ -1,0 +1,25 @@
+#
+# For a description of the syntax of this configuration file,
+# see the file kconfig-language.txt in the NuttX tools repository.
+#
+# The T-962 controller on NuttX's PC target (arch sim).  The devices the
+# oven application opens are simulated by firmware/test/build/t962-nxsim,
+# which runs the thermal model and talks to this board over a simulated
+# serial port.
+#
+
+if ARCH_BOARD_CUSTOM
+
+config T962_TEMP
+	bool "Thermocouples (/dev/temp), from the simulator"
+	default y
+
+config T962SIM_LINK
+	string "Simulator link (NuttX name of the simulated UART)"
+	default "/dev/ttySIM0"
+
+config T962SIM_LINK_TIMEOUT_MS
+	int "Give up on a simulator request after (ms of NuttX time)"
+	default 5000
+
+endif

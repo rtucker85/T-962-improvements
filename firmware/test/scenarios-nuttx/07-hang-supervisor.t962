@@ -1,0 +1,12 @@
+# The supervisor itself hangs, holding the lock.  Nothing else may drive
+# the outputs, so only the watchdog can help: it resets the controller
+# within its 2 s, and the outputs are off from reset.
+cli bake 150
+wait 40
+cli debug hang supervisor
+wait 2.6
+expect wdt == 1
+expect heat == 0
+wait 2
+expect mode STANDBY
+expect heat == 0

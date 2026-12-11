@@ -1,0 +1,16 @@
+# The control task hangs holding the lock.  The supervisor cannot get it,
+# switches the outputs off itself within about a second, and stops
+# feeding the watchdog, which resets the controller.  It comes back idle.
+cli bake 150
+wait 40
+expect heat > 0
+cli debug hang control
+wait 1.6
+expect heat == 0
+wait 2
+expect wdt == 1
+expect boots == 2
+wait 2
+expect mode STANDBY
+expect nofault
+expect heat == 0

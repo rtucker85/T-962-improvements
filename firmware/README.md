@@ -18,7 +18,9 @@ are written and tested on the PC against a simulated oven.
 | `boards/t962/` | Out-of-tree NuttX board: clocks, pin map, start-up, configs |
 | `t962-apps/` | Our applications, linked into the apps tree as `apps/external` |
 | `t962-apps/oven/core/` | The oven application core: plain C, no NuttX, also built on the PC |
-| `test/` | PC builds: HMI simulator, scenario runner, unit tests |
+| `boards/t962sim/` | The same firmware on NuttX's PC target (`make sim`), its devices simulated |
+| `test/` | PC builds: HMI simulator, scenario runners, unit tests |
+| `tools/` | `mksplash.py`, which draws the boot splash |
 
 ## Building
 
@@ -67,6 +69,7 @@ lpc21isp writes the vector checksum the boot ROM needs. The console runs at
 | `bringup` | OS, console and a heartbeat only |
 | `hwtest` | All board drivers plus `t962-apps/hwtest`: prints the EEPROM and the thermocouples, draws the keys on the LCD, feeds the watchdog. F1 toggles the electronics fan, F2 the cooling fan at 30%, S beeps. It never turns the heater on. |
 | `oven` | The oven: all drivers plus `t962-apps/oven` |
+| `t962sim/configs/oven` | The oven firmware for NuttX's PC target, for `test/build/t962-nxsim` (`make sim`) |
 
 ## Drivers
 
@@ -150,7 +153,9 @@ FAULT once the cause has gone.
 | Edit profile | Time − 10 s | Time + 10 s | Temperature − | Temperature + | Save |
 | Reflow | | | | | Stop |
 
-Any key silences the done beep and the fault alarm.
+Any key silences the done beep and the fault alarm. At power-up a splash
+(drawn by `tools/mksplash.py` into `core/oven_splash.c`) shows the firmware
+version for 2.5 s; any key skips it.
 
 ### Serial commands
 
@@ -159,7 +164,14 @@ The legacy commands are kept, so `legacy/serial-control.py` still works:
 `reflow`, `bake <C> [<s>]`, `stop`, `setting <id> <value>`,
 `dump profile <n>`, `values`, `quiet`. New: `fault [clear]`,
 `pid <kp> <ki> <kd>`, `manual <heat%> <fan%>`,
-`profile set <1|2> <s>:<C> ...`, `profile clear <1|2>`.
+`profile set <1|2> <s>:<C> ...`, `profile clear <1|2>`, and `status`, one
+line for scripts:
+
+    status mode=BAKE faults=NONE temp=54.8 set=120.0 heat=100 fan=3 run=19 profile=0
+
+Builds with `CONFIG_T962_OVEN_DEBUG` (the simulator's) also have
+`debug hang|stall supervisor|control|ui`, which hang a task holding the
+lock or stop it without, to test the supervisor and the watchdog.
 
 While running, a CSV line is printed every 250 ms in the legacy format
 (`Time, Temp0..3, Set, Actual, Heat, Fan, ColdJ, Mode`, heater and fan on
@@ -227,6 +239,34 @@ starts from a legacy firmware image to try the import. `-e "<script line>"`
 runs scenario commands first (e.g. `-e "cli reflow" -e "wait 200"`), and
 `--shot <file.bmp>` saves one frame and exits.
 
+### The real firmware on the PC
+
+The simulators above run the oven's core directly. `make sim` builds the
+whole NuttX firmware for NuttX's PC target instead: `oven_main.c`, its four
+tasks and lock, the device drivers' interfaces and the watchdog, unchanged.
+Only the board underneath is different (`boards/t962sim`): each device the
+oven opens sends its I/O over a pseudo terminal to `test/build/t962-nxsim`,
+which runs the thermal model, keeps the EEPROM and draws nothing.
+
+    cd firmware
+    make sim                    # build/sim: worktrees of nuttx and apps
+    make sim-test               # the scenarios in test/scenarios-nuttx
+    test/build/t962-nxsim build/sim/nuttx/nuttx    # interactive
+
+When the watchdog fires, the firmware's process exits and `t962-nxsim`
+starts it again, as a reset restarts the real controller: the oven keeps
+its heat and the EEPROM its settings. Interactively, typed lines go to the
+oven's console and `!` lines are scenario commands (`!press S`,
+`!inject tc1 open`, `!lcd`).
+
+The scenarios in `test/scenarios-nuttx` cover what only this build can
+test: a full reflow through the real tasks with the console busy, the
+keys, a thermocouple fault, each task hanging with and without the lock
+(the supervisor switches the outputs off, the watchdog resets), settings
+surviving a reset, and the legacy EEPROM import. NuttX time runs 20 times
+faster than real time (`-x 2000`), so they take about 40 s. Stack sizes
+and timing here are a PC's, not the LPC2134's.
+
 ### Scenarios
 
 `build/t962-simh` runs scenario scripts (`test/scenarios/*.t962`) as fast as
@@ -253,8 +293,8 @@ limits are regression limits for the model.
 
 | | bringup | hwtest | oven | Of |
 |---|---|---|---|---|
-| Flash | 42.1 kB | 63.6 kB | 93.6 kB | 128 kB |
-| Static RAM (.data + .bss) | 1.5 kB | 2.9 kB | 4.0 kB | 16 kB |
+| Flash | 42.1 kB | 63.6 kB | 95.0 kB | 128 kB |
+| Static RAM (.data + .bss) | 1.5 kB | 2.9 kB | 4.1 kB | 16 kB |
 
 The idle stack is 0.75 kB. The oven's four task stacks (5.4 kB) come from the
 heap, which has about 11 kB at boot.

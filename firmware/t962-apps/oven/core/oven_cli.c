@@ -21,6 +21,7 @@
  ****************************************************************************/
 
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -59,6 +60,7 @@ static const char *const g_help[] =
   " setting <id> <value>    Change a setting",
   " stop                    End reflow, bake or manual",
   " values                  Show the measured values",
+  " status                  One-line state for scripts",
   NULL
 };
 
@@ -200,6 +202,39 @@ static void cmd_values(struct oven_s *o)
   oven_fmt_t16(buf, sizeof(buf), t->control);
   oven_printf(o, "  Control: %sdegC  heater %u%%  fan %u%%\n", buf,
               o->safety.heat / 10, o->safety.fan / 10);
+}
+
+/* One line for scripts: status mode=REFLOW faults=NONE temp=123.4 ... */
+
+static void cmd_status(struct oven_s *o)
+{
+  char pv[12];
+  char sp[12];
+  char f[96];
+  size_t n = 0;
+
+  f[0] = '\0';
+  for (int i = 0; i < OVEN_F_COUNT; i++)
+    {
+      if ((o->safety.faults & (1u << i)) != 0)
+        {
+          n += (size_t)snprintf(f + n, n < sizeof(f) ? sizeof(f) - n : 0,
+                                "%s%s", n ? "," : "", oven_fault_name(i));
+        }
+    }
+
+  for (char *c = f; *c; c++)
+    {
+      *c = *c == ' ' ? '_' : *c;
+    }
+
+  oven_fmt_t16(pv, sizeof(pv), o->temps.control);
+  oven_fmt_t16(sp, sizeof(sp), o->ctl.setpoint);
+  oven_printf(o, "status mode=%s faults=%s temp=%s set=%s heat=%u fan=%u "
+                 "run=%lu profile=%u\n",
+              oven_mode_name(o), n ? f : "NONE", pv, sp,
+              o->safety.heat / 10, o->safety.fan / 10,
+              (unsigned long)(o->ctl.run_ms / 1000), o->set.profile);
 }
 
 static void cmd_about(struct oven_s *o)
@@ -541,6 +576,10 @@ void oven_cli_line(struct oven_s *o, char *line)
   else if (strcmp(cmd, "values") == 0)
     {
       cmd_values(o);
+    }
+  else if (strcmp(cmd, "status") == 0)
+    {
+      cmd_status(o);
     }
   else if (strcmp(cmd, "quiet") == 0)
     {

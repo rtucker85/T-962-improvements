@@ -14,6 +14,11 @@
 #   make flash            program the board over the ISP serial port
 #   make clean|distclean
 #
+#   make sim              the oven firmware for NuttX's PC target, in
+#                         build/sim (git worktrees of nuttx and apps, so
+#                         the board build here is untouched)
+#   make sim-test         run the scenarios against it
+#
 ############################################################################
 
 CONFIG      ?= bringup
@@ -36,7 +41,7 @@ HEX         := $(NUTTX)/nuttx.hex
 ELF         := $(NUTTX)/nuttx
 
 .PHONY: all build setup reconfigure menuconfig savedefconfig size \
-        flash clean distclean
+        flash clean distclean sim sim-setup sim-reconfigure sim-test sim-clean
 
 all: build
 
@@ -80,3 +85,44 @@ clean:
 distclean:
 	-$(MAKE) -C $(NUTTX) distclean
 	rm -f $(APPS)/external
+
+# The PC build.  build/sim holds worktrees of the two submodules at the
+# same commits and links to boards/ and t962-apps/.
+
+SIM_DIR     := build/sim
+SIM_NUTTX   := $(SIM_DIR)/nuttx
+SIM_APPS    := $(SIM_DIR)/apps
+SIM_CONFIG  ?= oven
+SIM_CFGDIR  := ../boards/t962sim/configs/$(SIM_CONFIG)
+SIM_ELF     := $(SIM_NUTTX)/nuttx
+
+$(SIM_NUTTX)/Makefile:
+	@mkdir -p $(SIM_DIR)
+	git -C $(NUTTX) worktree add --detach $(abspath $(SIM_NUTTX)) HEAD
+
+$(SIM_APPS)/Makefile:
+	@mkdir -p $(SIM_DIR)
+	git -C $(APPS) worktree add --detach $(abspath $(SIM_APPS)) HEAD
+
+sim-setup: $(SIM_NUTTX)/Makefile $(SIM_APPS)/Makefile
+	ln -sfn $(abspath t962-apps) $(SIM_APPS)/external
+	ln -sfn $(abspath boards) $(SIM_DIR)/boards
+
+$(SIM_NUTTX)/.config: | sim-setup
+	cd $(SIM_NUTTX) && ./tools/configure.sh -l -a ../apps $(SIM_CFGDIR)
+
+sim: sim-setup $(SIM_NUTTX)/.config
+	$(MAKE) -C $(SIM_NUTTX)
+	$(MAKE) -C test nxsim
+
+sim-reconfigure: sim-setup
+	cd $(SIM_NUTTX) && ./tools/configure.sh -E -l -a ../apps $(SIM_CFGDIR)
+
+sim-test: sim
+	$(MAKE) -C test nxsim-test NXSIM_ELF=$(abspath $(SIM_ELF))
+
+sim-clean:
+	-$(MAKE) -C $(SIM_NUTTX) distclean
+	-git -C $(NUTTX) worktree remove --force $(abspath $(SIM_NUTTX))
+	-git -C $(APPS) worktree remove --force $(abspath $(SIM_APPS))
+	rm -rf $(SIM_DIR)

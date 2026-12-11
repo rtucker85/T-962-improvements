@@ -1,0 +1,23 @@
+# The keys through /dev/buttons: S runs and stops a profile, bake from
+# its screen with a 1 s hold
+wait 1
+press S
+wait 1
+expect mode STANDBY
+press S
+wait 1
+expect mode REFLOW
+press S
+wait 1
+expect mode STANDBY
+expect console Stopped by keypress
+press S
+wait 1
+press F3
+press F2 0.2
+press S 1.5
+wait 1
+expect mode BAKE
+press S
+wait 1
+expect mode STANDBY

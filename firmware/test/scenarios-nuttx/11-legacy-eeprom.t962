@@ -1,0 +1,7 @@
+# First boot after the legacy firmware: its settings are imported
+eeprom legacy
+wait 2
+expect profile == 2
+mark
+cli dump profile 5
+expect console CUSTOM #1

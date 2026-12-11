@@ -440,6 +440,7 @@ void oven_report_events(struct oven_s *o, uint32_t events);
 struct oven_ui_s
 {
   uint8_t  screen;              /* OVEN_UI_* (oven_ui.c) */
+  uint32_t splash_until;        /* Boot splash shown until (0: not yet) */
   uint8_t  sel;                 /* Selected row or grid entry */
   uint8_t  top;                 /* First row shown */
   uint8_t  edit;                /* Custom profile being edited */
@@ -463,6 +464,10 @@ struct oven_ui_s
 };
 
 void oven_ui_init(struct oven_ui_s *ui, struct oven_s *o, uint8_t *fb);
+
+/* The 128x64 boot splash (oven_splash.c, from tools/mksplash.py) */
+
+extern const uint8_t oven_splash[OVEN_LCD_SIZE];
 
 /* Feed the keys held now; draws the screen into ui->fb (the /dev/fb0
  * format, it can be the driver's own memory).  Returns true if the

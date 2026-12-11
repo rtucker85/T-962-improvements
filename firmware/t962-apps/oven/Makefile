@@ -19,7 +19,7 @@ CFLAGS += ${DEFINE_PREFIX}OVEN_VERSION=\"$(if $(OVEN_VERSION),$(OVEN_VERSION),de
 
 MAINSRC = oven_main.c
 CSRCS   = core/oven_cli.c core/oven_core.c core/oven_font.c core/oven_pid.c \
-          core/oven_profile.c core/oven_safety.c core/oven_settings.c \
+          core/oven_profile.c core/oven_safety.c core/oven_settings.c core/oven_splash.c \
           core/oven_temp.c core/oven_ui.c core/oven_util.c
 
 include $(APPDIR)/Application.mk

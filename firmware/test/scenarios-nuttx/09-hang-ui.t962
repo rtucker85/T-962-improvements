@@ -1,0 +1,10 @@
+# The UI task hangs holding the lock: as for the control task
+cli bake 150
+wait 40
+cli debug hang ui
+wait 1.6
+expect heat == 0
+wait 2
+expect wdt == 1
+wait 2
+expect mode STANDBY

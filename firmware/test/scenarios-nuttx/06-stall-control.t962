@@ -1,0 +1,10 @@
+# The control task stops without the lock: the supervisor trips
+# CONTROL HUNG and keeps running (and feeding the watchdog)
+cli bake 150
+wait 40
+cli debug stall control
+waitfor mode FAULT 2
+expect fault CONTROL_HUNG
+expect heat == 0
+wait 5
+expect wdt == 0

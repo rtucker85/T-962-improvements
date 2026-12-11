@@ -95,6 +95,23 @@ static struct oven_ui_s g_ui;
 static sem_t g_lock;
 static sem_t g_tick;
 
+#ifdef CONFIG_T962_OVEN_DEBUG
+/* debug hang <task>: hold the lock forever.  debug stall <task>: stop
+ * without the lock.
+ */
+
+enum
+{
+  DBG_NONE = 0,
+  DBG_HANG,
+  DBG_STALL
+};
+
+static volatile uint8_t g_dbg_sup;
+static volatile uint8_t g_dbg_ctl;
+static volatile uint8_t g_dbg_ui;
+#endif
+
 /****************************************************************************
  * HAL
  ****************************************************************************/
@@ -319,6 +336,59 @@ static int open_dev(const char *path, int flags)
   return fd;
 }
 
+#ifdef CONFIG_T962_OVEN_DEBUG
+static void debug_point(volatile uint8_t *what)
+{
+  if (*what == DBG_HANG)
+    {
+      lock();
+      for (; ; )
+        {
+          sleep(1);
+        }
+    }
+  else if (*what == DBG_STALL)
+    {
+      for (; ; )
+        {
+          sleep(1);
+        }
+    }
+}
+
+static bool debug_command(const char *line)
+{
+  char verb[8];
+  char task[12];
+  volatile uint8_t *what;
+
+  if (sscanf(line, "debug %7s %11s", verb, task) != 2)
+    {
+      return strncmp(line, "debug", 5) == 0 ?
+             (printf("debug hang|stall supervisor|control|ui\n"), true) :
+             false;
+    }
+
+  what = strcmp(task, "supervisor") == 0 ? &g_dbg_sup :
+         strcmp(task, "control") == 0 ? &g_dbg_ctl :
+         strcmp(task, "ui") == 0 ? &g_dbg_ui : NULL;
+
+  if (what == NULL || (strcmp(verb, "hang") != 0 &&
+                       strcmp(verb, "stall") != 0))
+    {
+      printf("debug hang|stall supervisor|control|ui\n");
+      return true;
+    }
+
+  printf("debug: %s %s\n", verb, task);
+  *what = strcmp(verb, "hang") == 0 ? DBG_HANG : DBG_STALL;
+  return true;
+}
+#  define DEBUG_POINT(w) debug_point(&(w))
+#else
+#  define DEBUG_POINT(w)
+#endif
+
 /****************************************************************************
  * Tasks
  ****************************************************************************/
@@ -330,6 +400,7 @@ static int supervisor_task(int argc, char *argv[])
   for (; ; )
     {
       next += OVEN_PERIOD_MS;
+      DEBUG_POINT(g_dbg_sup);
 
       if (lock_timeout(LOCK_TIMEOUT_MS))
         {
@@ -362,6 +433,7 @@ static int control_task(int argc, char *argv[])
         {
         }
 
+      DEBUG_POINT(g_dbg_ctl);
       lock();
       oven_control(&g_oven, now_ms());
       ev = g_oven.events;
@@ -390,6 +462,7 @@ static int ui_task(int argc, char *argv[])
       bool changed;
 
       next += UI_PERIOD_MS;
+      DEBUG_POINT(g_dbg_ui);
       if (p->buttons >= 0)
         {
           read(p->buttons, &keys, sizeof(keys));
@@ -452,8 +525,17 @@ int main(int argc, FAR char *argv[])
       fbmem = calloc(1, OVEN_LCD_SIZE);   /* Draw anyway, show nothing */
     }
 
+  /* The UI and the command line hold the lock too: without priority
+   * inheritance the control task could keep the supervisor waiting
+   * behind a preempted UI step.
+   */
+
   sem_init(&g_lock, 0, 1);
+#ifdef CONFIG_PRIORITY_INHERITANCE
+  sem_setprotocol(&g_lock, SEM_PRIO_INHERIT);
+#endif
   sem_init(&g_tick, 0, 0);
+  sem_setprotocol(&g_tick, SEM_PRIO_NONE);
 
   oven_init(&g_oven, &g_hal, &g_limits);
   oven_ui_init(&g_ui, &g_oven, fbmem);
@@ -494,6 +576,13 @@ int main(int argc, FAR char *argv[])
         }
 
       line[n] = '\0';
+#ifdef CONFIG_T962_OVEN_DEBUG
+      if (debug_command(line))
+        {
+          continue;
+        }
+#endif
+
       lock();
       oven_cli_line(&g_oven, line);
       unlock();
