@@ -47,6 +47,13 @@ void board_autoled_initialize(void)
 
 void board_autoled_on(int led)
 {
+  /* A crash blinks the LED: make sure the oven is off first */
+
+  if (led == LED_PANIC)
+    {
+      t962_outputs_safe();
+    }
+
   if (led == LED_STACKCREATED || led == LED_PANIC)
     {
       led_set(true);

@@ -17,7 +17,11 @@
  ****************************************************************************/
 
 #include <nuttx/config.h>
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+
+#include <arch/board/board.h>
 
 /****************************************************************************
  * Pre-processor Definitions
@@ -87,6 +91,69 @@ void lpc214x_boardinitialize(void);
 /* Force the heater and cooling fan off (GPIO mode, driven high) */
 
 void t962_outputs_safe(void);
+
+/* t962_timer.c: Timer 1 runs free at PCLK.  It times short busy waits
+ * and samples the ADC at T962_ADC_RATE.
+ */
+
+#define T962_PCLK           LPC214X_PCLK
+#define T962_NS2TICKS(ns)   ((uint32_t)(((uint64_t)(ns) * T962_PCLK + \
+                                         999999999) / 1000000000))
+#define T962_US2TICKS(us)   T962_NS2TICKS((us) * 1000)
+
+void t962_timer_initialize(void);
+uint32_t t962_ticks(void);
+void t962_busywait(uint32_t ticks);
+
+#define t962_ndelay(ns)     t962_busywait(T962_NS2TICKS(ns))
+#define t962_udelay(us)     t962_busywait(T962_US2TICKS(us))
+
+/* t962_adc.c: TC1 (AD0.1) and TC2 (AD0.2), sampled from the Timer 1
+ * interrupt.  t962_adc_read() returns the mean of the last block of
+ * samples times 16 (0..16368), or -1 before the first block.
+ */
+
+#define T962_ADC_RATE       2000  /* Samples per second per channel */
+#define T962_ADC_NACCUM     64    /* Samples per block */
+
+void t962_adc_initialize(void);
+void t962_adc_sample(void);
+int t962_adc_read(int channel);
+
+/* Driver registration, each a no-op if its NuttX upper half is off */
+
+int t962_gpio_initialize(void);
+int t962_buttons_initialize(void);
+int t962_watchdog_initialize(void);
+int t962_pwm_initialize(void);
+int t962_lcd_initialize(void);
+
+struct i2c_master_s;
+FAR struct i2c_master_s *t962_i2c_initialize(void);
+
+/* t962_onewire.c: bit-banged 1-Wire master on P0.7 */
+
+#define OW_ROMSIZE          8
+
+bool ow_reset(void);
+void ow_writebyte(uint8_t byte);
+uint8_t ow_readbyte(void);
+void ow_write(FAR const uint8_t *buf, size_t len);
+void ow_read(FAR uint8_t *buf, size_t len);
+void ow_select(FAR const uint8_t *rom);
+void ow_strongpullup(bool on);
+int ow_search(FAR uint8_t (*roms)[OW_ROMSIZE], int maxroms);
+uint8_t ow_crc8(FAR const uint8_t *buf, size_t len);
+
+/* t962_sc18is602b.c: I2C to SPI bridge for MAX31855 */
+
+int sc18is602b_probe(FAR struct i2c_master_s *i2c);
+int sc18is602b_transfer(FAR struct i2c_master_s *i2c, uint8_t ssmask,
+                        FAR uint8_t *data, size_t len);
+
+/* t962_temp.c: /dev/temp */
+
+int t962_temp_initialize(FAR struct i2c_master_s *i2c);
 
 #endif /* __ASSEMBLY__ */
 #endif /* __BOARDS_T962_SRC_T962_H */

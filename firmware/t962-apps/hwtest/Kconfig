@@ -1,0 +1,35 @@
+#
+# For a description of the syntax of this configuration file,
+# see the file kconfig-language.txt in the NuttX tools repository.
+#
+
+config T962_HWTEST
+	tristate "T-962 hardware test"
+	default n
+	---help---
+		Exercises the board drivers on the oven: prints the thermocouple
+		channels and the EEPROM, draws the keys on the LCD and keeps the
+		watchdog fed.  F1 toggles the electronics fan, F2 runs the
+		cooling fan at 30%, S beeps.  It never turns the heater on.
+		Use it as CONFIG_INIT_ENTRYPOINT="hwtest_main".
+
+if T962_HWTEST
+
+config T962_HWTEST_PROGNAME
+	string "Program name"
+	default "hwtest"
+
+config T962_HWTEST_PRIORITY
+	int "Task priority"
+	default 100
+
+config T962_HWTEST_STACKSIZE
+	int "Stack size"
+	default 1536
+
+config T962_HWTEST_WATCHDOG
+	bool "Start and feed the watchdog"
+	default y
+	depends on WATCHDOG
+
+endif

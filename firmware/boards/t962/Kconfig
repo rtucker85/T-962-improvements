@@ -7,4 +7,46 @@
 
 if ARCH_BOARD_CUSTOM
 
+config T962_BOARD_DRIVERS
+	bool
+	default y
+	select FB_UPDATE if VIDEO_FB
+	---help---
+		Always on: the LCD framebuffer needs FBIO_UPDATE.
+
+menuconfig T962_TEMP
+	bool "Thermocouple driver (/dev/temp)"
+	default n
+	---help---
+		Presents thermocouple channels TC1..TC4 from whichever
+		interface the oven has: MAX31850K on 1-Wire, MAX31855 behind an
+		SC18IS602B, or the TLC272 amplifiers into the ADC.
+
+if T962_TEMP
+
+config T962_TEMP_ANALOG
+	bool "TLC272 amplifiers into the ADC (TC1, TC2)"
+	default y
+
+config T962_TEMP_MAX31850
+	bool "MAX31850K on 1-Wire (P0.7)"
+	default y
+	select T962_ONEWIRE
+
+config T962_TEMP_DS18B20
+	bool "DS18B20 cold junction sensor on 1-Wire"
+	default y
+	select T962_ONEWIRE
+
+config T962_TEMP_MAX31855
+	bool "MAX31855 behind an SC18IS602B I2C to SPI bridge"
+	default y
+	depends on I2C
+
+endif # T962_TEMP
+
+config T962_ONEWIRE
+	bool
+	default n
+
 endif

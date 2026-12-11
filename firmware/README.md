@@ -54,14 +54,46 @@ lpc21isp writes the vector checksum the boot ROM needs. The console runs at
   NuttX always claimed them; patch 0001 makes UART1 optional.
 - The top 32 bytes of RAM are left free for the boot ROM's IAP routines.
 - The red LED (P0.31) shows OS status: on once the OS is running, blinking
-  after a crash.
+  after a crash. A crash also forces the heater and fan off.
 
-## Memory budget (bringup config)
+## Configs
 
-| | Used | Of |
+| Config | What |
+|---|---|
+| `bringup` | OS, console and a heartbeat only |
+| `hwtest` | All board drivers plus `t962-apps/hwtest`: prints the EEPROM and the thermocouples, draws the keys on the LCD, feeds the watchdog. F1 toggles the electronics fan, F2 the cooling fan at 30%, S beeps. It never turns the heater on. |
+
+## Drivers
+
+All in `boards/t962/src/`, registered by `board_late_initialize()`. Apps
+include `<arch/board/t962_io.h>` for the channel numbers, key bits and the
+`/dev/temp` record.
+
+| Device | Driver | Notes |
 |---|---|---|
-| Flash | 41.6 kB | 128 kB |
-| Static RAM (.data + .bss) | 1.5 kB | 16 kB |
+| `/dev/pwm0` | NuttX PWM, `t962_pwm.c` | Channels 4 (cooling fan) and 6 (heater), one shared period (1–100 Hz, default 5 Hz). Duty is the time the load is ON. 0% and 100% switch the pin to GPIO, so off never depends on the PWM. |
+| `/dev/watchdog0` | NuttX watchdog, `t962_wdt.c` | LPC214x WDT; cannot be stopped once started |
+| `/dev/buttons` | NuttX buttons, `t962_buttons.c` | Polled every 10 ms, two equal samples to debounce |
+| `/dev/buzzer`, `/dev/sysfan` | NuttX GPIO, `t962_gpio.c` | 1 = on |
+| `/dev/fb0` | NuttX framebuffer, `t962_lcd.c` | KS0108 128x64, row-major 1 bpp, MSB leftmost; `FBIO_UPDATE` sends the touched pages. FBIOSET_POWER switches the backlight. |
+| `/dev/eeprom` | NuttX 24xx EEPROM | AT24CS02 at 0x50, through the polled I2C master in `t962_i2c.c` |
+| `/dev/temp` | `t962_temp.c` | TC1–TC4 from MAX31850K (1-Wire, channel = AD strap), MAX31855 (SC18IS602B, channel = SS) or the TLC272 + ADC path (TC1, TC2, only if no MAX318xx is found). A DS18B20 gives the analog cold junction. |
+
+Timer 1 runs free at PCLK. It times the 1-Wire and LCD busy waits and samples
+the ADC at 2 kHz: 64-sample blocks scaled to 14 bits.
+
+The 1-Wire bus is bit-banged on P0.7. Interrupts are off only for the timed
+part of each slot (at most about 62 µs). After Convert T the line is driven
+high to power the parasitic DS18B20. Each `/dev/temp` read collects the
+previous conversion and starts the next, so it only waits about 100 ms when
+none is running.
+
+## Memory budget
+
+| | bringup | hwtest | Of |
+|---|---|---|---|
+| Flash | 42.1 kB | 63.6 kB | 128 kB |
+| Static RAM (.data + .bss) | 1.5 kB | 2.9 kB (1 kB is the framebuffer) | 16 kB |
 | Idle stack | 0.75 kB | |
 | Heap (task stacks, TCBs, buffers) | about 14 kB free at boot | |
 

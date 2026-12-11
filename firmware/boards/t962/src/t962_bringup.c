@@ -15,6 +15,8 @@
 #include <syslog.h>
 
 #include <nuttx/board.h>
+#include <nuttx/eeprom/eeprom.h>
+#include <nuttx/i2c/i2c_master.h>
 
 #include "arm_internal.h"
 #include "chip.h"
@@ -104,6 +106,62 @@ static const char *t962_part_name(uint32_t id)
   return "unknown";
 }
 
+static unused_code void t962_check(int ret, FAR const char *what)
+{
+  if (ret < 0)
+    {
+      syslog(LOG_ERR, "t962: %s failed: %d\n", what, ret);
+    }
+}
+
+static void t962_drivers_initialize(void)
+{
+  FAR struct i2c_master_s *i2c = NULL;
+
+  UNUSED(i2c);
+
+  t962_timer_initialize();
+
+#ifdef CONFIG_T962_TEMP_ANALOG
+  t962_adc_initialize();
+#endif
+
+#ifdef CONFIG_DEV_GPIO
+  t962_check(t962_gpio_initialize(), "gpio");
+#endif
+
+#ifdef CONFIG_INPUT_BUTTONS
+  t962_check(t962_buttons_initialize(), "buttons");
+#endif
+
+#ifdef CONFIG_WATCHDOG
+  t962_check(t962_watchdog_initialize(), "watchdog");
+#endif
+
+#ifdef CONFIG_PWM
+  t962_check(t962_pwm_initialize(), "pwm");
+#endif
+
+#ifdef CONFIG_VIDEO_FB
+  t962_check(t962_lcd_initialize(), "lcd");
+#endif
+
+#ifdef CONFIG_I2C
+  i2c = t962_i2c_initialize();
+#  ifdef CONFIG_I2C_DRIVER
+  t962_check(i2c_register(i2c, 0), "i2c");
+#  endif
+#  ifdef CONFIG_I2C_EE_24XX
+  t962_check(ee24xx_initialize(i2c, 0x50, "/dev/eeprom", EEPROM_24XX02,
+                               false), "eeprom");
+#  endif
+#endif
+
+#ifdef CONFIG_T962_TEMP
+  t962_check(t962_temp_initialize(i2c), "temp");
+#endif
+}
+
 /****************************************************************************
  * Public Functions
  ****************************************************************************/
@@ -122,5 +180,7 @@ void board_late_initialize(void)
          (rsir & RSIR_EXTR) ? " EXT"   : "",
          (rsir & RSIR_WDTR) ? " WDT"   : "",
          (rsir & RSIR_BODR) ? " BOD"   : "");
+
+  t962_drivers_initialize();
 }
 #endif
