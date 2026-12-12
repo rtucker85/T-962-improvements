@@ -46,7 +46,8 @@ ELF         := $(NUTTX)/nuttx
 all: build
 
 # Link our apps into the apps tree.  Our NuttX changes are commits on
-# the nuttx submodule's branch (github.com/rtucker85/nuttx, master).
+# the nuttx submodule's branch (github.com/rtucker85/nuttx,
+# release-13.1.1).
 
 setup: $(APPS)/external
 

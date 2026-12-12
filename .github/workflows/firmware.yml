@@ -1,0 +1,111 @@
+# Builds the T-962 NuttX firmware and keeps only the latest build: the
+# release "firmware-latest" is deleted and created again on every run.
+
+name: firmware
+
+on:
+  push:
+    branches: [master, nuttx-firmware]
+    paths:
+      - "firmware/**"
+      - ".gitmodules"
+      - ".github/workflows/firmware.yml"
+  workflow_dispatch:
+
+# A newer push cancels a build still running, so the release is always
+# the newest commit.
+concurrency:
+  group: firmware-latest
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    # Arch Linux, with the same ARM toolchain as the development PC.  The
+    # versions are pinned from the Arch Linux Archive: change them here
+    # when the PC's toolchain is updated (pacman -Q arm-none-eabi-gcc ...).
+    container: archlinux:base-devel
+    env:
+      ARM_GCC: arm-none-eabi-gcc-16.2.0-1-x86_64
+      ARM_BINUTILS: arm-none-eabi-binutils-2.47-1-x86_64
+      ARM_NEWLIB: arm-none-eabi-newlib-4.6.0.20260123-1-any
+      KCONFIG_SHA512: 50458644aaccad62ee2ef038d6c5eb6501a9f3b01467aa6196219efbaf68a7fa580765c4faa6686ca09c9d9fbe2a65f5124206bbb311d1b6305d0f3ac0425ac3
+    steps:
+      - name: Install the toolchain
+        run: |
+          pacman -Syu --noconfirm --needed git python gperf github-cli \
+            arm-none-eabi-binutils arm-none-eabi-gcc arm-none-eabi-newlib
+          # The mirrors are fast but move on: take a pinned version from the
+          # (slow) Arch Linux Archive only where the mirror's differs.
+          for pkg in $ARM_BINUTILS $ARM_GCC $ARM_NEWLIB; do
+            v=${pkg%-*}; name=${v%-*-*}
+            if [ "$(pacman -Q $name | tr ' ' '-')" != "$v" ]; then
+              curl -fL --retry 8 --retry-all-errors --retry-delay 15 -o /tmp/$pkg.pkg.tar.zst \
+                https://archive.archlinux.org/packages/a/$name/$pkg.pkg.tar.zst
+              pacman -U --noconfirm /tmp/$pkg.pkg.tar.zst
+            fi
+          done
+          pacman -Q arm-none-eabi-binutils arm-none-eabi-gcc arm-none-eabi-newlib
+          arm-none-eabi-gcc --version | head -1
+
+      # kconfig-frontends as the AUR package builds it (NuttX's configure.sh
+      # needs kconfig-conf and kconfig-tweak)
+      - name: Build kconfig-frontends
+        run: |
+          v=4.11.0
+          curl -fsSL --retry 5 -o /tmp/kf.tar.gz \
+            https://gitlab.com/arkades.org/kconfig-frontends/-/archive/$v/kconfig-frontends-$v.tar.gz
+          echo "$KCONFIG_SHA512  /tmp/kf.tar.gz" | sha512sum -c -
+          tar -C /tmp -xzf /tmp/kf.tar.gz
+          cd /tmp/kconfig-frontends-$v
+          autoreconf -fi >/dev/null
+          ./configure --prefix=/usr --enable-frontends=conf >/dev/null
+          make -s -j"$(nproc)" >/dev/null && make -s install >/dev/null
+          kconfig-conf --help 2>&1 | head -1; command -v kconfig-tweak
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Build bringup, hwtest and oven
+        working-directory: firmware
+        run: |
+          mkdir -p ../out
+          for c in bringup hwtest oven; do
+            echo "::group::$c"
+            make CONFIG=$c reconfigure
+            make CONFIG=$c
+            cp nuttx/nuttx.hex ../out/t962-$c.hex
+            cp nuttx/nuttx     ../out/t962-$c.elf
+            python3 tools/memreport.py nuttx/nuttx.map nuttx/.config --no-color \
+              > ../out/t962-$c-memory.txt
+            echo "::endgroup::"
+          done
+          { echo '```'; cat ../out/t962-oven-memory.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Replace the firmware-latest release
+        # Skipped when run locally with act, which sets ACT
+        if: ${{ !env.ACT }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete firmware-latest --cleanup-tag --yes || true
+          {
+            echo "Latest firmware build from \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA::7}."
+            echo
+            echo "Built with $(arm-none-eabi-gcc --version | head -1)."
+            echo
+            echo "Flash the \`.hex\` with lpc21isp (\`make flash\` in firmware/)."
+            echo
+            echo '```'
+            cat out/t962-oven-memory.txt
+            echo '```'
+          } > notes.md
+          gh release create firmware-latest out/* \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Firmware, latest build (${GITHUB_SHA::7})" \
+            --notes-file notes.md
