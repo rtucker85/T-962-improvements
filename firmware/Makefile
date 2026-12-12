@@ -87,7 +87,8 @@ distclean:
 	rm -f $(APPS)/external
 
 # The PC build.  build/sim holds worktrees of the two submodules at the
-# same commits and links to boards/ and t962-apps/.
+# same commits and links to boards/ and t962-apps/.  The prune forgets a
+# worktree whose directory was deleted (rm -rf build), so it can be added again.
 
 SIM_DIR     := build/sim
 SIM_NUTTX   := $(SIM_DIR)/nuttx
@@ -98,10 +99,12 @@ SIM_ELF     := $(SIM_NUTTX)/nuttx
 
 $(SIM_NUTTX)/Makefile:
 	@mkdir -p $(SIM_DIR)
+	git -C $(NUTTX) worktree prune
 	git -C $(NUTTX) worktree add --detach $(abspath $(SIM_NUTTX)) HEAD
 
 $(SIM_APPS)/Makefile:
 	@mkdir -p $(SIM_DIR)
+	git -C $(APPS) worktree prune
 	git -C $(APPS) worktree add --detach $(abspath $(SIM_APPS)) HEAD
 
 # NuttX builds an app's objects in its source directory, so the PC build

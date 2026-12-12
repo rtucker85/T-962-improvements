@@ -1,5 +1,6 @@
-# Builds the T-962 NuttX firmware and keeps only the latest build: the
-# release "firmware-latest" is deleted and created again on every run.
+# Tests the T-962 NuttX firmware on the PC, builds it for the board and
+# keeps only the latest build: the release "firmware-latest" is deleted and
+# created again on every run, and only when every test passed.
 
 name: firmware
 
@@ -36,7 +37,7 @@ jobs:
     steps:
       - name: Install the toolchain
         run: |
-          pacman -Syu --noconfirm --needed git python gperf github-cli \
+          pacman -Syu --noconfirm --needed git python gperf rsync github-cli \
             arm-none-eabi-binutils arm-none-eabi-gcc arm-none-eabi-newlib
           # The mirrors are fast but move on: take a pinned version from the
           # (slow) Arch Linux Archive only where the mirror's differs.
@@ -66,9 +67,21 @@ jobs:
           make -s -j"$(nproc)" >/dev/null && make -s install >/dev/null
           kconfig-conf --help 2>&1 | head -1; command -v kconfig-tweak
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: true
+
+      # The oven core against the thermal model: unit tests and the
+      # scenarios in test/scenarios (no SDL2, so no t962-sim window)
+      - name: Unit tests and scenarios
+        working-directory: firmware
+        run: make -C test test
+
+      # The whole NuttX firmware on NuttX's PC target, against the
+      # scenarios in test/scenarios-nuttx
+      - name: NuttX firmware on the PC
+        working-directory: firmware
+        run: make sim-test
 
       - name: Build bringup, hwtest and oven
         working-directory: firmware

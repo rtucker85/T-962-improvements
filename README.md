@@ -17,8 +17,10 @@ This fork adds two pieces of work to the original project:
 The original firmware is kept, unchanged, in [`legacy/`](legacy/).
 
 > **Status:** the new firmware builds for the oven and passes its tests on
-> the PC, but **it has not run on an oven yet**. Use `legacy/` for real work
-> until it has.
+> the PC, but **it has not run on the controller or an oven yet**. Use
+> `legacy/` for real work until it has. It still needs testing on the
+> bench and in the oven: calibration, PID tuning and checking that every
+> fault switches the heater off.
 
 ## Hardware: the KiCad redraw
 
@@ -79,7 +81,9 @@ one. The highlights:
   - `t962-simh`, a scenario runner with scripted tests of reflow, bake,
     manual mode, every fault, the watchdog, the command line and the
     EEPROM import;
-  - unit tests.
+  - unit tests;
+  - `t962-nxsim`, which runs the whole NuttX firmware (its tasks, lock and
+    watchdog included) on NuttX's PC target against the same oven model.
 
 Quick start:
 
@@ -87,10 +91,18 @@ Quick start:
     cd firmware
     make CONFIG=oven            # firmware image: nuttx/nuttx.hex
     make -C test && test/build/t962-sim   # the simulator (needs SDL2)
-    make -C test test                      # all tests
+    make -C test test                      # unit tests and scenarios
+    make sim-test               # the whole NuttX firmware on the PC
 
-See [`firmware/README.md`](firmware/README.md) for flashing, the drivers,
-the commands, settings, safety limits and the simulator.
+Every push that changes `firmware/` is tested and built by GitHub Actions
+(`.github/workflows/firmware.yml`). The latest images (`.hex` and `.elf`
+for `bringup`, `hwtest` and `oven`, with memory reports) are in the
+[`firmware-latest`](https://github.com/rtucker85/T-962-improvements/releases/tag/firmware-latest)
+release.
+
+See [`firmware/README.md`](firmware/README.md) for
+[flashing](firmware/README.md#flashing), the drivers, the commands,
+settings, safety limits, the simulator and CI.
 
 ## The original project
 
@@ -134,7 +146,8 @@ The system fan is very noisy an can be turned of most of the time. The custom fi
 
 ### Legacy firmware
 
-> This section describes the legacy firmware, now in [`legacy/`](legacy/)
+> The legacy firmware is no longer built by CI (its Travis CI setup was
+> removed). This section describes the legacy firmware, now in [`legacy/`](legacy/)
 > (build it from there with `make`). For the new firmware see
 > [`firmware/`](firmware/README.md).
 
@@ -160,6 +173,6 @@ The legacy firmware uses the [C PID Library - Version 1.0.1, GPLv3]. The new fir
 
 [wiki]: https://github.com/UnifiedEngineering/T-962-improvements/wiki
 [Flashing firmware]: https://github.com/UnifiedEngineering/T-962-improvements/wiki/Flashing-the-LPC21xx-controller
-[DS18B20]: http://datasheets.maximintegrated.com/en/ds/DS18B20.pdf
+[DS18B20]: https://www.analog.com/media/en/technical-documentation/data-sheets/ds18b20.pdf
 [hackaday post]: http://hackaday.com/2014/11/27/improving-the-t-962-reflow-oven/
 [C PID Library - Version 1.0.1, GPLv3]:https://github.com/mblythe86/C-PID-Library

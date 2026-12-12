@@ -4,16 +4,21 @@ A rewrite of the T-962 reflow oven firmware on [Apache NuttX](https://nuttx.apac
 for the stock controller board documented in `../hardware/T-962`. The previous
 bare-metal firmware is kept in `../legacy` for reference.
 
-Status: **the oven application**. The board drivers and the oven
-application (control, safety, settings, LCD UI and serial command line)
-are written and tested on the PC against a simulated oven.
-**None of it has run on an oven yet.**
+Status: **waiting for hardware**. The board drivers, the oven application
+(control, safety, settings, LCD UI and serial command line) and the
+diagnostics for the board are written. They are tested on the PC, against
+a simulated oven, both as the plain C core and as the whole NuttX firmware
+on NuttX's PC target. **None of it has run on the controller or an oven
+yet**: it still needs calibration, PID tuning and a check that every fault
+switches the heater off on real hardware.
 
 ## Layout
 
+Paths and commands in this README are relative to `firmware/`.
+
 | Path | What |
 |---|---|
-| `nuttx/` | NuttX, a git submodule on [rtucker85/nuttx](https://github.com/rtucker85/nuttx) `master`: release `nuttx-13.1.1` plus our commits (see [NuttX changes](#nuttx-changes)) |
+| `nuttx/` | NuttX, a git submodule on [rtucker85/nuttx](https://github.com/rtucker85/nuttx) `release-13.1.1`: release `nuttx-13.1.1` plus our commits (see [NuttX changes](#nuttx-changes)) |
 | `apps/` | nuttx-apps, a git submodule pinned to `nuttx-13.1.1` |
 | `boards/t962/` | Out-of-tree NuttX board: clocks, pin map, start-up, configs |
 | `t962-apps/` | Our applications, linked into the apps tree as `apps/external` |
@@ -24,8 +29,9 @@ are written and tested on the PC against a simulated oven.
 
 ## Building
 
-Needs `arm-none-eabi-gcc`, `make` and kconfig-frontends (`kconfig-conf`,
-`kconfig-mconf`).
+Needs `arm-none-eabi-gcc`, `make`, Python 3 and kconfig-frontends
+(`kconfig-conf`, `kconfig-tweak`, and `kconfig-mconf` for menuconfig). The
+PC build (`make sim`) also needs a host gcc and `rsync`.
 
     git submodule update --init
     cd firmware
@@ -36,17 +42,62 @@ Needs `arm-none-eabi-gcc`, `make` and kconfig-frontends (`kconfig-conf`,
 
 The image is `nuttx/nuttx.hex`.
 
+## Continuous integration
+
+`.github/workflows/firmware.yml` runs on every push to `master` or
+`nuttx-firmware` that changes `firmware/`. In an Arch Linux container with
+the same pinned `arm-none-eabi` toolchain as the development PC (gcc
+16.2.0, binutils 2.47, newlib 4.6.0) it:
+
+1. runs the unit tests and the scenarios (`make -C test test`);
+2. builds the whole firmware for NuttX's PC target and runs
+   `test/scenarios-nuttx` against it (`make sim-test`);
+3. builds `bringup`, `hwtest` and `oven` for the board;
+4. if all of that passed, replaces the
+   [`firmware-latest`](https://github.com/rtucker85/T-962-improvements/releases/tag/firmware-latest)
+   prerelease with the new `.hex`, `.elf` and memory report of each config.
+   Only the latest build is kept.
+
+The oven's memory report is on each run's summary page. To try the
+workflow before pushing, run it locally with
+[act](https://github.com/nektos/act), which skips the release step:
+
+    act push -W .github/workflows/firmware.yml -j build \
+        -P ubuntu-24.04=catthehacker/ubuntu:act-24.04
+
+When the PC's toolchain is updated, change the versions at the top of the
+job (`pacman -Q arm-none-eabi-gcc arm-none-eabi-binutils arm-none-eabi-newlib`).
+
 ## Flashing
 
-Use [lpc21isp](https://sourceforge.net/projects/lpc21isp/) and a 3.3 V USB-serial
-adapter on the ISP header J1 (1 = P0.14/ISP, 2 = RESET, 3 = TXD0, 4 = RXD0, 5 = GND).
-Hold ISP low while resetting the board to enter the boot loader, then:
+**The firmware has not run on real hardware yet.** Try `bringup`, then
+`hwtest` (it never turns the heater on) on the controller before `oven`,
+and stay with the oven while it heats.
 
-    make flash FLASH_TTY=/dev/ttyUSB0
+1. **Get an image.** Build it (`make CONFIG=oven`, image `nuttx/nuttx.hex`)
+   or download `t962-<config>.hex` from the
+   [`firmware-latest`](https://github.com/rtucker85/T-962-improvements/releases/tag/firmware-latest)
+   release.
+2. **Keep a way back.** The legacy firmware builds and flashes from
+   `../legacy` (`make`, `make flash`). The new firmware leaves the legacy settings
+   in the EEPROM until its first save, and prints them as `eeprom write`
+   lines first (see [Settings](#settings)); keep that console output.
+3. **Connect.** Unplug the oven from the mains: the controller board sits
+   next to mains wiring. Use a 3.3 V USB-serial adapter on the ISP header
+   J1 (1 = P0.14/ISP, 2 = RESET, 3 = TXD0, 4 = RXD0, 5 = GND) and power
+   the board.
+4. **Enter the boot loader.** Hold ISP low while resetting the board. If
+   your adapter drives RESET and ISP from DTR/RTS, add
+   `FLASH_OPTS=-control` below instead.
+5. **Flash** with [lpc21isp](https://sourceforge.net/projects/lpc21isp/),
+   which writes the vector checksum the boot ROM needs:
 
-If your adapter drives RESET and ISP from DTR/RTS, add `FLASH_OPTS=-control`.
-lpc21isp writes the vector checksum the boot ROM needs. The console runs at
-115200 8N1 on the same pins.
+       make flash FLASH_TTY=/dev/ttyUSB0
+       make flash FLASH_TTY=/dev/ttyUSB0 HEX=~/Downloads/t962-oven.hex
+
+6. **Check it.** Release ISP, reset, and open the console at 115200 8N1 on
+   the same pins. `bringup` prints its uptime and heap every few seconds;
+   `oven` shows its banner, and `sys` and `status` show that it is healthy.
 
 ## Board notes
 
@@ -69,12 +120,12 @@ lpc21isp writes the vector checksum the boot ROM needs. The console runs at
 | `bringup` | OS, console and a heartbeat only |
 | `hwtest` | All board drivers plus `t962-apps/hwtest`: prints the EEPROM and the thermocouples, draws the keys on the LCD, feeds the watchdog. F1 toggles the electronics fan, F2 the cooling fan at 30%, S beeps. It never turns the heater on. |
 | `oven` | The oven: all drivers plus `t962-apps/oven` |
-| `t962sim/configs/oven` | The oven firmware for NuttX's PC target, for `test/build/t962-nxsim` (`make sim`) |
+| `boards/t962sim/configs/oven` | The oven firmware for NuttX's PC target, for `test/build/t962-nxsim` (`make sim`) |
 
 ## Drivers
 
 All in `boards/t962/src/`, registered by `board_late_initialize()`. Apps
-include `<arch/board/t962_io.h>` for the channel numbers, key bits and the
+include `<arch/board/t962_io.h>` (`boards/t962/include/t962_io.h`) for the channel numbers, key bits and the
 `/dev/temp` record.
 
 | Device | Driver | Notes |
@@ -99,7 +150,7 @@ none is running.
 ## The oven application
 
 `t962-apps/oven/core/` holds everything that decides anything. It talks to
-the hardware only through `struct oven_hal_s` (`core/oven.h`), so the same
+the hardware only through `struct oven_hal_s` (`t962-apps/oven/core/oven.h`), so the same
 code runs on the oven (`oven_main.c`) and on the PC (`test/`).
 
 | File | What |
@@ -156,11 +207,11 @@ FAULT once the cause has gone.
 | Reflow | | | | | Stop |
 
 Any key silences the done beep and the fault alarm. At power-up a splash
-(drawn by `tools/mksplash.py` into `core/oven_splash.c`) shows the firmware
+(drawn by `tools/mksplash.py` into `t962-apps/oven/core/oven_splash.c`) shows the firmware
 version for 2.5 s; any key skips it.
 
 The plot screens use the legacy firmware's graphics, converted by
-`tools/mkbitmaps.py` into `core/oven_bitmaps.c`: the grid with its degree
+`tools/mkbitmaps.py` into `t962-apps/oven/core/oven_bitmaps.c`: the grid with its degree
 and minute labels, and the key legends down the right edge. Profiles longer
 than 8 minutes are drawn compressed, with minute ticks in place of labels.
 
@@ -233,13 +284,13 @@ last change, never while running.
 oven and its sensors (`test/sim/plant.c`). Needs gcc and, for the window,
 SDL2.
 
-    cd firmware/test
-    make                # t962-sim, t962-simh, unit-tests
-    make test           # unit tests and every scenario
+    cd firmware
+    make -C test        # test/build/: t962-sim, t962-simh, t962-nxsim, unit-tests
+    make -C test test   # unit tests and every scenario
 
 ### HMI simulator
 
-    build/t962-sim [-s analog|max31850|max31855] [-n tcs] [-E eeprom.bin] [--pcb]
+    test/build/t962-sim [-s analog|max31850|max31855] [-n tcs] [-E eeprom.bin] [--pcb]
 
 A window with the LCD, the five keys (click, or F1–F4/1–4 and S/Space),
 heater and fan bars, buzzer and electronics fan lamps, a live chart of the
@@ -295,7 +346,7 @@ and timing here are a PC's, not the LPC2134's.
 
 ### Scenarios
 
-`build/t962-simh` runs scenario scripts (`test/scenarios/*.t962`) as fast as
+`test/build/t962-simh` runs scenario scripts (`test/scenarios/*.t962`) as fast as
 the PC allows. Each starts from a fresh oven. Commands set up the hardware
 (`sensor`, `eeprom legacy`), drive it (`cli`, `press S 1.5`, `inject tc1 open`,
 `wait`, `waitfor mode FAULT 30`) and check it (`expect fault NO_RISE`,
@@ -333,9 +384,11 @@ NSH is not used; the oven has its own small command line.
 
 ## NuttX changes
 
-The `nuttx` submodule follows `master` of
+The `nuttx` submodule follows `release-13.1.1` of
 [rtucker85/nuttx](https://github.com/rtucker85/nuttx): the `nuttx-13.1.1`
-release with these commits on top, each written to be sent upstream.
+release with these commits on top, each written to be sent upstream. The
+fork's `master` carries the same commits rebased onto upstream NuttX
+`master`, which builds every config but has not been tested further.
 
 | Commit | Why |
 |---|---|
