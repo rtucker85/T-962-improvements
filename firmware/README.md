@@ -82,22 +82,44 @@ and stay with the oven while it heats.
    `../legacy` (`make`, `make flash`). The new firmware leaves the legacy settings
    in the EEPROM until its first save, and prints them as `eeprom write`
    lines first (see [Settings](#settings)); keep that console output.
-3. **Connect.** Unplug the oven from the mains: the controller board sits
-   next to mains wiring. Use a 3.3 V USB-serial adapter on the ISP header
-   J1 (1 = P0.14/ISP, 2 = RESET, 3 = TXD0, 4 = RXD0, 5 = GND) and power
-   the board.
-4. **Enter the boot loader.** Hold ISP low while resetting the board. If
-   your adapter drives RESET and ISP from DTR/RTS, add
-   `FLASH_OPTS=-control` below instead.
-5. **Flash** with [lpc21isp](https://sourceforge.net/projects/lpc21isp/),
+3. **Power.** The controller runs from a +12 V rail, which feeds its 5 V
+   regulator (U1, LM2575) and then the 3.3 V supply. In the oven that 12 V
+   comes from the oven's own supply, so the oven must be plugged in, with
+   mains live inside the open case: keep clear of the mains side. The
+   alternative is a 12 V bench supply on the controller's 12 V input.
+   (The KiCad redraw doesn't yet show where the 12 V enters the board.)
+4. **Connect** a 3.3 V USB-serial adapter to the ISP header J1, with the
+   board unpowered. TX and RX cross over. Leave the adapter's VCC
+   unconnected: the board makes its own 3.3 V.
+
+   | J1 | Signal | LPC2134 | Adapter | FTDI TTL-234X-3V3 wire |
+   |---|---|---|---|---|
+   | 1 | ISP (P0.14), 4k7 pull-up | pin 41 | see step 5 | (green RTS#: leave off) |
+   | 2 | RESET, 10k pull-up | pin 57 | see step 5 | |
+   | 3 | TXD0 (P0.0) | pin 19 | RXD | yellow |
+   | 4 | RXD0 (P0.1) | pin 21 | TXD | orange |
+   | 5 | GND | | GND | black |
+
+   (The wire colours are FTDI's usual scheme for its TTL cables: check them
+   against the label on yours.)
+5. **Enter the boot loader.** Link J1 pin 1 (ISP) to pin 5 (GND), then
+   power the board or touch pin 2 (RESET) to GND. With an adapter that
+   brings out both DTR and RTS, wire DTR to RESET and RTS to ISP and add
+   `FLASH_OPTS=-control` to the commands below instead. The TTL-234X has
+   no DTR, so use the link. Don't leave RTS wired to ISP for normal use:
+   many terminal programs drive RTS when they open the port, and the
+   board would then go to the boot loader on every reset.
+6. **Flash** with [lpc21isp](https://sourceforge.net/projects/lpc21isp/),
    which writes the vector checksum the boot ROM needs:
 
        make flash FLASH_TTY=/dev/ttyUSB0
        make flash FLASH_TTY=/dev/ttyUSB0 HEX=~/Downloads/t962-oven.hex
 
-6. **Check it.** Release ISP, reset, and open the console at 115200 8N1 on
-   the same pins. `bringup` prints its uptime and heap every few seconds;
-   `oven` shows its banner, and `sys` and `status` show that it is healthy.
+7. **Check it.** Remove the ISP link, touch RESET to GND, and open the
+   console at 115200 8N1 on the same port (e.g.
+   `picocom -b 115200 /dev/ttyUSB0`). `bringup` prints its uptime and
+   heap every few seconds; `oven` shows its banner, and `sys` and
+   `status` show that it is healthy.
 
 ## Board notes
 
