@@ -144,8 +144,8 @@ and stay with the oven while it heats.
 
 7. **Check it.** Remove the ISP link, power-cycle the board, and open
    the console at 115200 8N1 on the same port (e.g.
-   `picocom -b 115200 --echo /dev/ttyUSB0`). The console doesn't echo,
-   and takes CR or LF as the end of a line. `bringup` prints its uptime and
+   `picocom -b 115200 /dev/ttyUSB0`). The console echoes what you type,
+   takes CR or LF as the end of a line and sends CR LF. `bringup` prints its uptime and
    heap every few seconds; `oven` shows its banner, and `sys` and
    `status` show that it is healthy.
 
