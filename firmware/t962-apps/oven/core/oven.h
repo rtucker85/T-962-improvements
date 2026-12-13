@@ -178,12 +178,15 @@ struct oven_profile_s
 struct oven_temps_s
 {
   int16_t tc[T962_NTC];         /* t16, meaningful when the ok bit is set */
+  int16_t hot[T962_NTC];        /* t16, the driver's value before gain,
+                                 * offset and cold junction */
   uint8_t source[T962_NTC];     /* T962_TC_* */
   uint8_t fault[T962_NTC];      /* T962_TC_* fault bits of the last read */
   uint8_t present;              /* Source detected at boot */
   uint8_t ok;                   /* Present and read without a fault */
   uint8_t selected;             /* Channels used for control */
   bool    cj_assumed;           /* Analog without a DS18B20 */
+  bool    cj_held;              /* DS18B20 failing: last good value */
   int16_t cj;                   /* t16, T962_TEMP_INVALID if none */
   int16_t control;              /* Hottest ok selected, or INVALID */
   int16_t hottest;              /* Hottest ok of all, or INVALID */
@@ -246,6 +249,9 @@ struct oven_safety_s
   int16_t  stuck_min;           /* t16 */
   uint32_t stuck_ms;
   bool     heater_was_on;
+  bool     cj_have;              /* cj_good holds a DS18B20 reading */
+  int16_t  cj_good;              /* t16, last good DS18B20 reading */
+  uint32_t cj_bad;               /* DS18B20 reads failed since then */
   bool     started;             /* First tick done */
   uint16_t heat, fan;           /* Applied outputs */
 };

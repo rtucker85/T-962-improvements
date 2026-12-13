@@ -180,6 +180,7 @@ static void cmd_values(struct oven_s *o)
 {
   const struct oven_temps_s *t = &o->temps;
   char buf[12];
+  char raw[12];
 
   oven_printf(o, "Actual measured values:\n");
   for (int i = 0; i < T962_NTC; i++)
@@ -190,16 +191,29 @@ static void cmd_values(struct oven_s *o)
         }
 
       oven_fmt_t16(buf, sizeof(buf), t->tc[i]);
-      oven_printf(o, "  TC%d: %6sdegC  %s%s%s\n", i + 1,
+      oven_fmt_t16(raw, sizeof(raw), t->hot[i]);
+      oven_printf(o, "  TC%d: %6sdegC  %s%s%s%s%s%s\n", i + 1,
                   (t->ok & (1 << i)) ? buf : "fault",
                   g_source[t->source[i] & 3],
                   (t->selected & (1 << i)) ? ", control" : "",
-                  (t->fault[i] & T962_TC_OPEN) ? ", open" : "");
+                  (t->fault[i] & T962_TC_OPEN) ? ", open" : "",
+                  t->source[i] == T962_TC_ANALOG ? " (raw " : "",
+                  t->source[i] == T962_TC_ANALOG ? raw : "",
+                  t->source[i] == T962_TC_ANALOG ? ")" : "");
     }
 
   oven_fmt_t16(buf, sizeof(buf), t->cj);
-  oven_printf(o, "  Cold junction: %sdegC%s\n", buf,
-              t->cj_assumed ? " (analog TCs assume 25)" : "");
+  if (t->cj_held)
+    {
+      oven_printf(o, "  Cold junction: %sdegC (held: DS18B20 failed "
+                     "%lu reads)\n", buf,
+                  (unsigned long)o->safety.cj_bad);
+    }
+  else
+    {
+      oven_printf(o, "  Cold junction: %sdegC%s\n", buf,
+                  t->cj_assumed ? " (analog TCs assume 25)" : "");
+    }
   oven_fmt_t16(buf, sizeof(buf), t->control);
   oven_printf(o, "  Control: %sdegC  heater %u%%  fan %u%%\n", buf,
               o->safety.heat / 10, o->safety.fan / 10);

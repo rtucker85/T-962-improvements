@@ -1,0 +1,26 @@
+# The DS18B20 cold junction stops answering for a minute mid-reflow:
+# the run carries on with the last good reading and finishes normally
+sensor analog 2
+wait 5
+cli select profile 2
+cli reflow
+wait 90
+ds18b20 off
+wait 5
+mark
+cli values
+wait 1
+expect console (held: DS18B20 failed
+expect mode REFLOW
+wait 55
+ds18b20 on
+wait 5
+mark
+cli values
+wait 1
+expect console Cold junction:
+expect mode REFLOW
+waitfor mode STANDBY 450
+expect nofault
+expect maxerr < 25
+expect pcbpeak > 190

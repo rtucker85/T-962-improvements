@@ -59,6 +59,46 @@ static bool running(const struct oven_s *o)
          o->ctl.mode == OVEN_MANUAL;
 }
 
+/* The DS18B20 is the analog thermocouples' cold junction.  It sits on
+ * the controller board, whose temperature moves by a few degrees over a
+ * whole run, so a reading it misses is replaced by the last good one
+ * rather than stopping a reflow.  Only a DS18B20 that has never been read
+ * leaves the analog path on its assumed 25 degrees.
+ */
+
+static void hold_cj(struct oven_s *o, struct t962_temp_s *raw)
+{
+  struct oven_safety_s *s = &o->safety;
+
+  if (raw->ds18b20 != T962_TEMP_INVALID)
+    {
+      s->cj_have = true;
+      s->cj_good = raw->ds18b20;
+      s->cj_bad = 0;
+      return;
+    }
+
+  if (!s->cj_have)
+    {
+      return;
+    }
+
+  raw->ds18b20 = s->cj_good;
+  for (int i = 0; i < T962_NTC; i++)
+    {
+      if (raw->tc[i].source == T962_TC_ANALOG &&
+          raw->tc[i].cold == T962_TEMP_INVALID)
+        {
+          raw->tc[i].cold = s->cj_good;
+        }
+    }
+
+  if (s->cj_bad < UINT32_MAX)
+    {
+      s->cj_bad++;
+    }
+}
+
 static void read_sensors(struct oven_s *o)
 {
   struct t962_temp_s raw;
@@ -66,7 +106,12 @@ static void read_sensors(struct oven_s *o)
 
   if (o->hal->read_temp(o->hal->ctx, &raw) >= 0)
     {
+      bool had = o->safety.cj_have;
+      bool held = had && raw.ds18b20 == T962_TEMP_INVALID;
+
+      hold_cj(o, &raw);
       oven_temp_convert(&o->set, &raw, t);
+      t->cj_held = held;
       return;
     }
 

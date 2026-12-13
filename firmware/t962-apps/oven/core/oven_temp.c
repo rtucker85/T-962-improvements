@@ -79,6 +79,7 @@ void oven_temp_convert(const struct oven_settings_s *set,
       out->source[i] = tc->source;
       out->fault[i] = tc->fault;
       out->tc[i] = T962_TEMP_INVALID;
+      out->hot[i] = tc->hot;
 
       if (tc->source == T962_TC_NONE)
         {

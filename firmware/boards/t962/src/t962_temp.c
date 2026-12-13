@@ -139,12 +139,35 @@ static void t962_max318xx_decode(FAR struct t962_tc_s *tc, uint8_t source,
 #ifdef CONFIG_T962_ONEWIRE
 static bool t962_ow_scratchpad(FAR const uint8_t *rom, FAR uint8_t *sp)
 {
+  uint8_t any = 0;
+  int i;
+
   ow_select(rom);
   ow_writebyte(OW_READ_SCRATCHPAD);
   ow_read(sp, SCRATCHPAD_SIZE);
 
-  return ow_crc8(sp, SCRATCHPAD_SIZE) == 0 &&
+  /* All ones is an empty bus, all zeros a bus held low.  Both are
+   * rejected: nine zero bytes even carry a valid CRC, and were once
+   * taken as a cold junction of 0 degrees in the middle of a bake.
+   */
+
+  for (i = 0; i < SCRATCHPAD_SIZE; i++)
+    {
+      any |= sp[i];
+    }
+
+  return any != 0 && ow_crc8(sp, SCRATCHPAD_SIZE) == 0 &&
          sp[SCRATCHPAD_SIZE - 1] != 0xff;
+}
+
+/* The DS18x20 scratchpad has two fixed bytes: byte 5 reads 0xff, and
+ * byte 7 reads 0x10 (reserved on the DS18B20 and DS1822, COUNT_PER_C on
+ * the DS18S20).
+ */
+
+static bool t962_ds18x20_sane(FAR const uint8_t *sp)
+{
+  return sp[5] == 0xff && sp[7] == 0x10;
 }
 
 static void t962_ow_startconv(FAR struct t962_tempdev_s *priv)
@@ -190,7 +213,7 @@ static void t962_ow_collect(FAR struct t962_tempdev_s *priv)
     {
       FAR const uint8_t *rom = priv->roms[priv->ds18b20];
 
-      if (t962_ow_scratchpad(rom, sp))
+      if (t962_ow_scratchpad(rom, sp) && t962_ds18x20_sane(sp))
         {
           int16_t raw = (int16_t)(sp[0] | (sp[1] << 8));
 

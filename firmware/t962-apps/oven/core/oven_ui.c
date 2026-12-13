@@ -409,7 +409,7 @@ static void about(struct oven_ui_s *ui, struct oven_s *o, uint8_t k)
     }
 
   textf(ui, 0, LINE(6), false, "COLD JUNCTION %s`%s",
-        deg(t, sizeof(t), o->temps.cj), o->temps.cj_assumed ? "?" : "");
+        deg(t, sizeof(t), o->temps.cj), o->temps.cj_assumed || o->temps.cj_held ? "?" : "");
 
   if (k)
     {
