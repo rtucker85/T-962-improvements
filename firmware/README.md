@@ -88,6 +88,13 @@ and stay with the oven while it heats.
    mains live inside the open case: keep clear of the mains side. The
    alternative is a 12 V bench supply on the controller's 12 V input.
    (The KiCad redraw doesn't yet show where the 12 V enters the board.)
+
+   **Unplug the heater first.** While the CPU sits in reset or in the
+   boot loader, no code drives the heater output (P0.9), and the heater
+   can turn on and stay on: on one oven it heated past 200 °C during a
+   failed ISP attempt. Disconnect the heater SSR's control lead from the
+   board, or run the controller from a bench supply with the oven
+   unplugged, for the whole time the ISP link is fitted.
 4. **Connect** a 3.3 V USB-serial adapter to the ISP header J1, with the
    board unpowered. TX and RX cross over. Leave the adapter's VCC
    unconnected: the board makes its own 3.3 V.
@@ -100,10 +107,15 @@ and stay with the oven while it heats.
    | 4 | RXD0 (P0.1) | pin 21 | TXD | orange |
    | 5 | GND | | GND | black |
 
-   (The wire colours are FTDI's usual scheme for its TTL cables: check them
-   against the label on yours.)
-5. **Enter the boot loader.** Link J1 pin 1 (ISP) to pin 5 (GND), then
-   power the board or touch pin 2 (RESET) to GND. With an adapter that
+   (The wire colours are FTDI's usual scheme for its TTL cables, the
+   TTL-232R-3V3 included: check them against the label on yours.) If the
+   boot loader never answers at all, swap the RXD and TXD wires.
+5. **Enter the boot loader.** Link J1 pin 1 (ISP) to the board's own
+   ground (J1 pin 5, or any ground point on the board), then power the
+   board. Don't ground ISP through the adapter's GND wire alone: the boot
+   ROM samples ISP once, at reset, and a ground that only reaches the
+   board through the adapter makes that hit and miss. In the boot loader
+   the backlight is on, the LCD is blank and the red LED is off. With an adapter that
    brings out both DTR and RTS, wire DTR to RESET and RTS to ISP and add
    `FLASH_OPTS=-control` to the commands below instead. The TTL-234X has
    no DTR, so use the link. Don't leave RTS wired to ISP for normal use:
@@ -115,9 +127,25 @@ and stay with the oven while it heats.
        make flash FLASH_TTY=/dev/ttyUSB0
        make flash FLASH_TTY=/dev/ttyUSB0 HEX=~/Downloads/t962-oven.hex
 
-7. **Check it.** Remove the ISP link, touch RESET to GND, and open the
-   console at 115200 8N1 on the same port (e.g.
-   `picocom -b 115200 /dev/ttyUSB0`). `bringup` prints its uptime and
+   It runs at 9600 baud and takes about 3½ minutes. The boot loader
+   measures the baud rate from the first byte it receives and keeps it
+   until the next reset, so a stray byte sent before lpc21isp's `?`
+   locks it to a wrong rate and lpc21isp reports `no answer on '?'`.
+   To avoid one:
+
+   - Close any terminal on the port first.
+   - Set the port to 9600 *before* resetting into the boot loader
+     (`stty -F /dev/ttyUSB0 9600`). Linux keeps a port's last baud rate,
+     and switching it (say from the console's 115200) can glitch the
+     adapter's TX line.
+
+   After a failed attempt, reset into the boot loader again before
+   retrying.
+
+7. **Check it.** Remove the ISP link, power-cycle the board, and open
+   the console at 115200 8N1 on the same port (e.g.
+   `picocom -b 115200 --echo /dev/ttyUSB0`). The console doesn't echo,
+   and takes CR or LF as the end of a line. `bringup` prints its uptime and
    heap every few seconds; `oven` shows its banner, and `sys` and
    `status` show that it is healthy.
 

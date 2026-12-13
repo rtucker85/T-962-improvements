@@ -33,7 +33,7 @@ CONFIG_DIR  := $(BOARD_DIR)/configs/$(CONFIG)
 
 LPC21ISP    ?= lpc21isp
 FLASH_TTY   ?= /dev/ttyUSB0
-FLASH_BAUD  ?= 57600
+FLASH_BAUD  ?= 9600
 FLASH_OPTS  ?=
 XTAL_KHZ    := 11059
 
