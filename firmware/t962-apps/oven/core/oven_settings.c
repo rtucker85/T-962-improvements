@@ -278,10 +278,13 @@ static bool legacy_import(struct oven_s *o)
   o->nv_slot = 1;
   o->nv_seq = 0xff;
   o->nv_legacy = true;
+  /* One call per line: oven_printf truncates at 119 characters */
+
   oven_printf(o, "Settings imported from the legacy firmware.  They are "
-                 "rewritten in the new\nlayout when a setting is next "
-                 "changed.  To keep a copy of the old EEPROM,\nsave these "
-                 "lines; pasting them back restores it:\n");
+                 "rewritten in the new\n");
+  oven_printf(o, "layout when a setting is next changed.  To keep a copy "
+                 "of the old EEPROM,\n");
+  oven_printf(o, "save these lines; pasting them back restores it:\n");
   oven_nv_dump(o);
   return true;
 }

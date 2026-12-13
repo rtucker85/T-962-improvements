@@ -599,6 +599,25 @@ static int ui_task(int argc, char *argv[])
   return 0;
 }
 
+static void run_line(char *line)
+{
+#ifdef CONFIG_T962_OVEN_DEBUG
+  if (debug_command(line))
+    {
+      return;
+    }
+#endif
+
+  if (sys_command(line))
+    {
+      return;
+    }
+
+  lock(WHO_CLI);
+  oven_cli_line(&g_oven, line);
+  unlock();
+}
+
 /****************************************************************************
  * Public Functions
  ****************************************************************************/
@@ -608,6 +627,8 @@ int main(int argc, FAR char *argv[])
   struct port_s *p = &g_port;
   uint8_t *fbmem = NULL;
   char line[160];
+  size_t len = 0;
+  bool overlong = false;
 
   g_boot_ms = now_ms();
   printf("\nT-962 reflow oven controller\n");
@@ -696,11 +717,17 @@ int main(int argc, FAR char *argv[])
 
   printf("Type help for the commands, sys for the firmware itself.\n");
 
-  /* The command line.  The console is canonical: read returns lines. */
+  /* The command line.  The console has no line discipline: a read
+   * returns whatever bytes have arrived, which can be part of a line or
+   * several lines.  Collect bytes up to a CR or LF, so either line end
+   * works (minicom sends CR, scripts send LF).  A line too long for the
+   * buffer is thrown away whole rather than run in pieces.
+   */
 
   for (; ; )
     {
-      ssize_t n = read(STDIN_FILENO, line, sizeof(line) - 1);
+      char buf[32];
+      ssize_t n = read(STDIN_FILENO, buf, sizeof(buf));
 
       if (n <= 0)
         {
@@ -708,22 +735,37 @@ int main(int argc, FAR char *argv[])
           continue;
         }
 
-      line[n] = '\0';
-#ifdef CONFIG_T962_OVEN_DEBUG
-      if (debug_command(line))
+      for (ssize_t i = 0; i < n; i++)
         {
-          continue;
-        }
-#endif
+          char c = buf[i];
 
-      if (sys_command(line))
-        {
-          continue;
-        }
+          if (c != '\r' && c != '\n')
+            {
+              if (len < sizeof(line) - 1)
+                {
+                  line[len++] = c;
+                }
+              else
+                {
+                  overlong = true;
+                }
 
-      lock(WHO_CLI);
-      oven_cli_line(&g_oven, line);
-      unlock();
+              continue;
+            }
+
+          line[len] = '\0';
+          if (overlong)
+            {
+              printf("Line too long, ignored\n");
+            }
+          else if (len > 0)
+            {
+              run_line(line);
+            }
+
+          len = 0;
+          overlong = false;
+        }
     }
 
   return 0;
