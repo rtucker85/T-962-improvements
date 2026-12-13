@@ -25,6 +25,7 @@
  ****************************************************************************/
 
 #include <nuttx/config.h>
+#include <nuttx/ascii.h>
 
 #include <sys/ioctl.h>
 #include <errno.h>
@@ -599,6 +600,13 @@ static int ui_task(int argc, char *argv[])
   return 0;
 }
 
+/* The prompt goes out after each command's own output */
+
+static void prompt(void)
+{
+  write(STDOUT_FILENO, "> ", 2);
+}
+
 static void run_line(char *line)
 {
 #ifdef CONFIG_T962_OVEN_DEBUG
@@ -716,18 +724,22 @@ int main(int argc, FAR char *argv[])
     }
 
   printf("Type help for the commands, sys for the firmware itself.\n");
+  prompt();
 
-  /* The command line.  The console has no line discipline: a read
-   * returns whatever bytes have arrived, which can be part of a line or
-   * several lines.  Collect bytes up to a CR or LF, so either line end
-   * works (minicom sends CR, scripts send LF).  A line too long for the
-   * buffer is thrown away whole rather than run in pieces.
+  /* The command line.  The console driver is canonical: it echoes,
+   * turns CR into LF and handles backspace, but only among the bytes of
+   * one read.  So each read asks for the rest of the line buffer and
+   * the driver returns once Enter is pressed, with the whole line edited.
+   * Backspace is also dropped here, in case the console is raw.  A line
+   * too long for the buffer is thrown away whole rather than run in
+   * pieces.
    */
 
   for (; ; )
     {
-      char buf[32];
-      ssize_t n = read(STDIN_FILENO, buf, sizeof(buf));
+      ssize_t n = read(STDIN_FILENO, line + len, sizeof(line) - 1 - len);
+      size_t in = len;
+      size_t end;
 
       if (n <= 0)
         {
@@ -735,21 +747,27 @@ int main(int argc, FAR char *argv[])
           continue;
         }
 
-      for (ssize_t i = 0; i < n; i++)
+      end = len + (size_t)n;
+
+      /* Edit in place: len (written) never passes in (read) */
+
+      while (in < end)
         {
-          char c = buf[i];
+          char c = line[in++];
+
+          if (c == ASCII_BS || c == ASCII_DEL)
+            {
+              if (len > 0)
+                {
+                  len--;
+                }
+
+              continue;
+            }
 
           if (c != '\r' && c != '\n')
             {
-              if (len < sizeof(line) - 1)
-                {
-                  line[len++] = c;
-                }
-              else
-                {
-                  overlong = true;
-                }
-
+              line[len++] = c;
               continue;
             }
 
@@ -763,8 +781,21 @@ int main(int argc, FAR char *argv[])
               run_line(line);
             }
 
+          prompt();
+
+          /* Keep what was typed after the Enter for the next line */
+
+          memmove(line, line + in, end - in);
+          end -= in;
+          in = 0;
           len = 0;
           overlong = false;
+        }
+
+      if (len >= sizeof(line) - 1)
+        {
+          overlong = true;
+          len = 0;
         }
     }
 

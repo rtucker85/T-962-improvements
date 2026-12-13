@@ -522,6 +522,13 @@ static void console_line(struct nx_s *nx, char *line)
       return;
     }
 
+  /* A reply can follow the prompt on its line when nothing echoes */
+
+  while (strncmp(line, "> ", 2) == 0)
+    {
+      line += 2;
+    }
+
   if (strncmp(line, "status ", 7) == 0)
     {
       snprintf(nx->status, sizeof(nx->status), "%.255s", line);

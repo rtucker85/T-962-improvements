@@ -16,11 +16,19 @@ This fork adds two pieces of work to the original project:
 
 The original firmware is kept, unchanged, in [`legacy/`](legacy/).
 
-> **Status:** the new firmware builds for the oven and passes its tests on
-> the PC, but **it has not run on the controller or an oven yet**. Use
-> `legacy/` for real work until it has. It still needs testing on the
-> bench and in the oven: calibration, PID tuning and checking that every
-> fault switches the heater off.
+> **Status:** the new firmware runs on a T-962 (LPC2134 controller), but
+> **it has not done a reflow yet**. Use `legacy/` for real boards until it
+> has.
+>
+> - Bench, heater unplugged: the cooling fan, buzzer, fault alarm, front
+>   panel and both thermocouples work. The no-rise, heater-stuck and
+>   over-temperature faults trip, and the fan runs at full speed above
+>   50 °C after a fault.
+> - In the oven: manual heating, and bake holds at 100 °C (1.6 °C
+>   overshoot) and 200 °C (about 7 °C overshoot).
+> - Still to do: a reflow, calibration (TC2 reads about 20 °C below TC1
+>   at 200 °C), PID tuning, the spread and open-thermocouple faults, and
+>   a cold-junction and ADC glitch seen once during the 200 °C hold.
 
 ## Hardware: the KiCad redraw
 
