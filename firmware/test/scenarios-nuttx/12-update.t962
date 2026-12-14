@@ -1,0 +1,21 @@
+# update hands over to the boot loader only when idle.  The PC build has
+# no boot loader, so there it says so and carries on.
+wait 1
+mark
+cli reflow
+wait 2
+expect mode REFLOW
+mark
+cli update
+expect console only while idle
+cli stop
+wait 1
+expect mode STANDBY
+mark
+cli update
+wait 1
+expect console no boot loader
+expect mode STANDBY
+expect nofault
+cli help
+expect console update

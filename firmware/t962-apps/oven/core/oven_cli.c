@@ -61,6 +61,7 @@ static const char *const g_help[] =
   " stop                    End reflow, bake or manual",
   " values                  Show the measured values",
   " status                  One-line state for scripts",
+  " update                  Start the boot loader to load new firmware",
   " eeprom dump             The EEPROM, as lines that restore it",
   NULL
 };

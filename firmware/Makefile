@@ -5,13 +5,19 @@
 #
 # Front end for building the T-962 NuttX firmware.
 #
-#   make                  configure (first time) and build CONFIG
+#   make                  configure (first time) and build CONFIG, and
+#                         the boot loader; writes build/t962-flash.hex and
+#                         build/t962-update.bin
 #   make CONFIG=<name>    use boards/t962/configs/<name> (default: bringup)
 #   make reconfigure      throw away the current .config and configure again
 #   make menuconfig       edit the configuration
 #   make savedefconfig    write the configuration back to its defconfig
 #   make size             flash and RAM use of the last build
-#   make flash            program the board over the ISP serial port
+#   make flash            program the boot loader and the firmware over
+#                         the ISP serial port, with lpc21isp
+#   make update           load the firmware through the boot loader, over
+#                         the console port (no ISP link)
+#   make bootloader       the boot loader alone (bootloader/build)
 #   make clean|distclean
 #
 #   make sim              the oven firmware for NuttX's PC target, in
@@ -37,11 +43,19 @@ FLASH_BAUD  ?= 9600
 FLASH_OPTS  ?=
 XTAL_KHZ    := 11059
 
-HEX         := $(NUTTX)/nuttx.hex
-ELF         := $(NUTTX)/nuttx
+# The images: the boot loader with the firmware, for the ISP (make flash),
+# and the firmware alone, for the boot loader (make update).  NuttX's own
+# nuttx.hex is linked at 0x2000 and has no length or CRC: don't flash it.
 
-.PHONY: all build setup reconfigure menuconfig savedefconfig size \
-        flash clean distclean sim sim-setup sim-reconfigure sim-test sim-clean
+ELF         := $(NUTTX)/nuttx
+BOOT_BIN    := bootloader/build/t962-boot.bin
+HEX         := build/t962-flash.hex
+BIN         := build/t962-update.bin
+UPDATE_OPTS ?=
+
+.PHONY: all build setup reconfigure menuconfig savedefconfig size images \
+        bootloader flash update clean distclean \
+        sim sim-setup sim-reconfigure sim-test sim-clean
 
 all: build
 
@@ -59,7 +73,18 @@ $(NUTTX)/.config: | setup
 
 build: setup $(NUTTX)/.config
 	$(MAKE) -C $(NUTTX)
+	@$(MAKE) --no-print-directory images
 	@$(MAKE) --no-print-directory size
+
+bootloader:
+	$(MAKE) -C bootloader
+
+images: bootloader
+	@mkdir -p build
+	arm-none-eabi-objcopy -O binary $(ELF) build/nuttx.bin
+	python3 tools/mkimage.py app build/nuttx.bin $(BIN)
+	python3 tools/mkimage.py hex $(HEX) $(BOOT_BIN)@0 $(BIN)@0x2000
+	@rm -f build/nuttx.bin
 
 reconfigure: setup
 	cd $(NUTTX) && ./tools/configure.sh -E -l -a ../$(APPS) ../$(CONFIG_DIR)
@@ -79,8 +104,13 @@ size:
 flash: $(HEX)
 	$(LPC21ISP) $(FLASH_OPTS) $(HEX) $(FLASH_TTY) $(FLASH_BAUD) $(XTAL_KHZ)
 
+update: $(BIN)
+	python3 tools/t962-update.py -p $(FLASH_TTY) $(UPDATE_OPTS) $(BIN)
+
 clean:
 	-$(MAKE) -C $(NUTTX) clean
+	-$(MAKE) -C bootloader clean
+	rm -f $(HEX) $(BIN)
 
 distclean:
 	-$(MAKE) -C $(NUTTX) distclean

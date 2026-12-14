@@ -499,6 +499,42 @@ static bool sys_command(const char *line)
   return true;
 }
 
+/* update: hand over to the boot loader, which takes a new firmware image
+ * on this port (tools/t962-update.py).  Not while heating: only when idle
+ * or stopped by a fault.
+ */
+
+static bool update_command(const char *line)
+{
+  struct port_s *p = &g_port;
+  uint8_t mode;
+
+  if (strcmp(line, "update") != 0)
+    {
+      return false;
+    }
+
+  lock(WHO_CLI);
+  mode = g_oven.ctl.mode;
+  unlock();
+
+  if (mode != OVEN_IDLE && mode != OVEN_FAULT)
+    {
+      printf("update: only while idle (stop first)\n");
+      return true;
+    }
+
+  printf("update: starting the boot loader\n");
+  usleep(100 * 1000);   /* Let the console drain */
+
+  if (p->wdt < 0 || ioctl(p->wdt, T962_WDIOC_BOOTLOADER, 0) < 0)
+    {
+      printf("update: no boot loader in this build\n");
+    }
+
+  return true;
+}
+
 /****************************************************************************
  * Tasks
  ****************************************************************************/
@@ -616,7 +652,7 @@ static void run_line(char *line)
     }
 #endif
 
-  if (sys_command(line))
+  if (sys_command(line) || update_command(line))
     {
       return;
     }

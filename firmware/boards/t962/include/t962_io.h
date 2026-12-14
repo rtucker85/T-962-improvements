@@ -57,6 +57,16 @@
 #  define T962_WDIOC_RESETBYWDT _WDIOC(0x0f0)
 #endif
 
+/* /dev/watchdog0 board ioctl: switch the heater and fan off and reset
+ * into the boot loader, which waits for a new firmware image on the
+ * console port (see include/t962_bootloader.h).  No argument.  Does not
+ * return on the board; fails with ENOTTY where there is no boot loader.
+ */
+
+#ifdef _WDIOC
+#  define T962_WDIOC_BOOTLOADER _WDIOC(0x0f1)
+#endif
+
 /* Thermocouple channels */
 
 #define T962_NTC            4

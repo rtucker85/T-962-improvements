@@ -21,10 +21,13 @@
  ****************************************************************************/
 
 /* FLASH:
- *   The LPC2134/01 and LPC2144 have 128 kB of flash at 0x0000:0000.  The
- *   boot loader lives outside it.  The OS entry point is the reset vector
- *   at 0x0000:0000 (default MEMMAP mode).  The ISP loader (lpc21isp) fills
- *   in the vector checksum at 0x14 that the boot ROM checks.
+ *   The LPC2134/01 and LPC2144 have 128 kB of flash at 0x0000:0000.  Our
+ *   boot loader (firmware/bootloader) takes the first 8 kB and the
+ *   firmware is linked to run at 0x0000:2000 (T962_APP_BASE in
+ *   include/t962_bootloader.h).  The boot loader's vector table at 0 sends
+ *   every exception on to the firmware's at 0x2000, so the default MEMMAP
+ *   mode (vectors in flash) works as before.  tools/mkimage.py writes the
+ *   image's length at 0x2014 and its CRC-32 after it.
  *
  * SRAM:
  *   16 kB at 0x4000:0000.  The top 32 bytes are used by the IAP routines in
@@ -33,7 +36,7 @@
 
 MEMORY
 {
-  flash (rx) : ORIGIN = 0x00000000, LENGTH = 128K
+  flash (rx) : ORIGIN = 0x00002000, LENGTH = 120K
   sram  (rw) : ORIGIN = 0x40000000, LENGTH = 16K - 32
 }
 

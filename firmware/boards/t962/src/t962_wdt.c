@@ -6,7 +6,8 @@
  * Lower half for the NuttX watchdog driver (/dev/watchdog0) on the LPC214x
  * WDT.  The WDT counts PCLK/4 and resets the chip when it expires.  Once
  * started it cannot be stopped, so stop() fails.  The cause of the last
- * reset is reported at boot from RSIR (see t962_bringup.c).
+ * reset is reported at boot from RSIR (see t962_bringup.c).  A board
+ * ioctl also uses the WDT to reset into the boot loader.
  *
  ****************************************************************************/
 
@@ -24,6 +25,7 @@
 #include <nuttx/irq.h>
 #include <nuttx/timers/watchdog.h>
 
+#include <arch/board/t962_bootloader.h>
 #include <arch/board/t962_io.h>
 
 #include "arm_internal.h"
@@ -171,6 +173,32 @@ static int t962_wdt_settimeout(FAR struct watchdog_lowerhalf_s *lower,
   return OK;
 }
 
+/* Reset into the boot loader: leave it the request in RAM, then let the
+ * watchdog expire at once.  The WDT cannot be stopped, but a new time
+ * constant still loads on the next feed, started or not.
+ */
+
+static void t962_wdt_bootloader(void)
+{
+  FAR volatile uint32_t *magic =
+    (FAR volatile uint32_t *)T962_BOOT_MAGIC_ADDR;
+
+  t962_outputs_safe();
+  up_irq_save();
+
+  magic[0] = T962_BOOT_REQ_UPDATE;
+  magic[1] = ~(uint32_t)T962_BOOT_REQ_UPDATE;
+
+  putreg32(WDT_MIN_TC, WD(TC));
+  putreg32(WDMOD_WDEN | WDMOD_WDRESET, WD(MOD));
+  putreg32(0xaa, WD(FEED));
+  putreg32(0x55, WD(FEED));
+
+  for (; ; )
+    {
+    }
+}
+
 static int t962_wdt_ioctl(FAR struct watchdog_lowerhalf_s *lower, int cmd,
                           unsigned long arg)
 {
@@ -178,6 +206,11 @@ static int t962_wdt_ioctl(FAR struct watchdog_lowerhalf_s *lower, int cmd,
     {
       *(FAR int *)arg = g_t962_reset_by_wdt;
       return OK;
+    }
+
+  if (cmd == T962_WDIOC_BOOTLOADER)
+    {
+      t962_wdt_bootloader();
     }
 
   return -ENOTTY;

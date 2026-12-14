@@ -6,5 +6,8 @@ Make.dep
 *.tmp
 /t962-apps/Kconfig
 
-# The PC build (make sim)
+# The PC build (make sim) and the flash images (make)
 /build/
+
+# The boot loader (make -C bootloader)
+/bootloader/build/

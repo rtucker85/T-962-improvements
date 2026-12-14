@@ -1,0 +1,2 @@
+-I../boards/t962/include
+-std=gnu11

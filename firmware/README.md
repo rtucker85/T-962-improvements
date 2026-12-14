@@ -24,8 +24,9 @@ Paths and commands in this README are relative to `firmware/`.
 | `t962-apps/` | Our applications, linked into the apps tree as `apps/external` |
 | `t962-apps/oven/core/` | The oven application core: plain C, no NuttX, also built on the PC |
 | `boards/t962sim/` | The same firmware on NuttX's PC target (`make sim`), its devices simulated |
+| `bootloader/` | The boot loader in the first 8 kB of flash: takes new firmware over the console port (see [Boot loader](#boot-loader)) |
 | `test/` | PC builds: HMI simulator, scenario runners, unit tests |
-| `tools/` | `mksplash.py`, which draws the boot splash; `mkbitmaps.py`, which converts the legacy firmware's LCD bitmaps |
+| `tools/` | `mksplash.py`, which draws the boot splash; `mkbitmaps.py`, which converts the legacy firmware's LCD bitmaps; `mkimage.py`, which makes the flash images; `t962-update.py`, which sends firmware to the boot loader |
 
 ## Building
 
@@ -40,7 +41,16 @@ PC build (`make sim`) also needs a host gcc and `rsync`.
     make menuconfig         # then 'make savedefconfig' to keep the change
     make size
 
-The image is `nuttx/nuttx.hex`.
+`make` also builds the boot loader and writes two images to `build/`:
+
+| Image | What | Load it with |
+|---|---|---|
+| `build/t962-flash.hex` | The boot loader and the firmware | `make flash` (lpc21isp, ISP link): the first time, or to recover |
+| `build/t962-update.bin` | The firmware alone, with its length and CRC-32 | `make update` (the boot loader, console port) |
+
+Don't flash NuttX's own `nuttx/nuttx.hex`: it is linked to run at
+0x2000, behind the boot loader, and has neither the boot loader nor the
+CRC.
 
 ## Continuous integration
 
@@ -52,10 +62,13 @@ the same pinned `arm-none-eabi` toolchain as the development PC (gcc
 1. runs the unit tests and the scenarios (`make -C test test`);
 2. builds the whole firmware for NuttX's PC target and runs
    `test/scenarios-nuttx` against it (`make sim-test`);
-3. builds `bringup`, `hwtest` and `oven` for the board;
-4. if all of that passed, replaces the
+3. runs the boot loader's update path on the PC against
+   `tools/t962-update.py` (`make -C bootloader test`);
+4. builds `bringup`, `hwtest` and `oven` for the board;
+5. if all of that passed, replaces the
    [`firmware-latest`](https://github.com/rtucker85/T-962-improvements/releases/tag/firmware-latest)
-   prerelease with the new `.hex`, `.elf` and memory report of each config.
+   prerelease with each config's `.hex` (boot loader and firmware, for
+   lpc21isp), `.bin` (for `make update`), `.elf` and memory report.
    Only the latest build is kept.
 
 The oven's memory report is on each run's summary page. To try the
@@ -74,12 +87,18 @@ job (`pacman -Q arm-none-eabi-gcc arm-none-eabi-binutils arm-none-eabi-newlib`).
 `hwtest` (it never turns the heater on) on the controller before `oven`,
 and stay with the oven while it heats.
 
-1. **Get an image.** Build it (`make CONFIG=oven`, image `nuttx/nuttx.hex`)
-   or download `t962-<config>.hex` from the
+The first time, the boot loader and the firmware go in together through
+the chip's ISP (the boot ROM's serial loader, with a link on J1). After
+that, new firmware goes in through our boot loader, over the same console
+cable and with no link: see [Updating](#updating).
+
+1. **Get an image.** Build it (`make CONFIG=oven`, image
+   `build/t962-flash.hex`) or download `t962-<config>.hex` from the
    [`firmware-latest`](https://github.com/rtucker85/T-962-improvements/releases/tag/firmware-latest)
    release.
 2. **Keep a way back.** The legacy firmware builds and flashes from
-   `../legacy` (`make`, `make flash`). The new firmware leaves the legacy settings
+   `../legacy` (`make`, `make flash`); that also overwrites the boot
+   loader. The new firmware leaves the legacy settings
    in the EEPROM until its first save, and prints them as `eeprom write`
    lines first (see [Settings](#settings)); keep that console output.
 3. **Power.** The controller runs from a +12 V rail, which feeds its 5 V
@@ -90,11 +109,14 @@ and stay with the oven while it heats.
    (The KiCad redraw doesn't yet show where the 12 V enters the board.)
 
    **Unplug the heater first.** While the CPU sits in reset or in the
-   boot loader, no code drives the heater output (P0.9), and the heater
-   can turn on and stay on: on one oven it heated past 200 °C during a
-   failed ISP attempt. Disconnect the heater SSR's control lead from the
-   board, or run the controller from a bench supply with the oven
-   unplugged, for the whole time the ISP link is fitted.
+   boot ROM's ISP, no code drives the heater output (P0.9), and on the
+   stock board the heater can turn on and stay on: on one oven it heated
+   past 200 °C during a failed ISP attempt. Disconnect the heater SSR's
+   control lead from the board, or run the controller from a bench supply
+   with the oven unplugged, for the whole time the ISP link is fitted.
+   The fix is two 10 kΩ pull-ups, R41 and R42 in the KiCad project: P0.9
+   and P0.8 to +5 V, which hold the heater and fan off whenever the pins
+   are inputs.
 4. **Connect** a 3.3 V USB-serial adapter to the ISP header J1, with the
    board unpowered. TX and RX cross over. Leave the adapter's VCC
    unconnected: the board makes its own 3.3 V.
@@ -110,37 +132,38 @@ and stay with the oven while it heats.
    (The wire colours are FTDI's usual scheme for its TTL cables, the
    TTL-232R-3V3 included: check them against the label on yours.) If the
    boot loader never answers at all, swap the RXD and TXD wires.
-5. **Enter the boot loader.** Link J1 pin 1 (ISP) to the board's own
+5. **Enter the boot ROM's ISP.** Link J1 pin 1 (ISP) to the board's own
    ground (J1 pin 5, or any ground point on the board), then power the
    board. Don't ground ISP through the adapter's GND wire alone: the boot
    ROM samples ISP once, at reset, and a ground that only reaches the
-   board through the adapter makes that hit and miss. In the boot loader
+   board through the adapter makes that hit and miss. In the ISP
    the backlight is on, the LCD is blank and the red LED is off. With an adapter that
    brings out both DTR and RTS, wire DTR to RESET and RTS to ISP and add
    `FLASH_OPTS=-control` to the commands below instead. The TTL-234X has
    no DTR, so use the link. Don't leave RTS wired to ISP for normal use:
    many terminal programs drive RTS when they open the port, and the
-   board would then go to the boot loader on every reset.
+   board would then go to the ISP on every reset.
 6. **Flash** with [lpc21isp](https://sourceforge.net/projects/lpc21isp/),
    which writes the vector checksum the boot ROM needs:
 
        make flash FLASH_TTY=/dev/ttyUSB0
        make flash FLASH_TTY=/dev/ttyUSB0 HEX=~/Downloads/t962-oven.hex
 
-   It runs at 9600 baud and takes about 3½ minutes. The boot loader
+   It runs at 9600 baud and takes about 3½ minutes. The crystal divides
+   exactly to 115200 baud, so `FLASH_BAUD=115200` (or 38400) may well
+   work too and is much faster; untested. The ISP
    measures the baud rate from the first byte it receives and keeps it
    until the next reset, so a stray byte sent before lpc21isp's `?`
    locks it to a wrong rate and lpc21isp reports `no answer on '?'`.
    To avoid one:
 
    - Close any terminal on the port first.
-   - Set the port to 9600 *before* resetting into the boot loader
+   - Set the port to the baud rate *before* resetting into the ISP
      (`stty -F /dev/ttyUSB0 9600`). Linux keeps a port's last baud rate,
      and switching it (say from the console's 115200) can glitch the
      adapter's TX line.
 
-   After a failed attempt, reset into the boot loader again before
-   retrying.
+   After a failed attempt, reset into the ISP again before retrying.
 
 7. **Check it.** Remove the ISP link, power-cycle the board, and open
    the console at 115200 8N1 on the same port (e.g.
@@ -149,10 +172,60 @@ and stay with the oven while it heats.
    heap every few seconds; `oven` shows its banner, and `sys` and
    `status` show that it is healthy.
 
+### Updating
+
+With the boot loader in place, new firmware goes in over the console
+port (J1 pins 3-5 only), at 115200 baud. That should take about 15 s
+for the oven firmware (not yet timed on the board):
+
+    make CONFIG=oven
+    make update FLASH_TTY=/dev/ttyUSB0
+    tools/t962-update.py -p /dev/ttyUSB0 ~/Downloads/t962-oven.bin
+
+`t962-update.py` types `update` at the oven's console. The oven refuses
+while it heats; when idle (or stopped by a fault) it switches the heater
+and fan off and resets into the boot loader, which then takes the image by
+XMODEM-1K. Close any terminal on the port first.
+
+`bringup` and `hwtest` have no `update` command. To reach the boot loader
+from them, or from a firmware that hangs, hold **F1 and F4** while
+powering the board, then:
+
+    make update FLASH_TTY=/dev/ttyUSB0 UPDATE_OPTS=--no-request
+
+Any XMODEM sender works as well (`sx -k`, minicom, Tera Term): send the
+`.bin`, not the `.hex`.
+
+### Boot loader
+
+`bootloader/` is our own, about 3 kB in flash sectors 0-1. After every
+reset it first drives the heater and cooling fan outputs off. Then it
+checks the firmware at 0x2000 (its length word at 0x2014 and the CRC-32
+after it) and starts it, unless:
+
+- there is no valid firmware;
+- the firmware asked for the loader (`update`); or
+- F1 and F4 are held at reset.
+
+Then it waits for an image on UART0 at 115200 8N1, LED blinking. If the
+firmware is good and nothing arrives within a minute, it starts the
+firmware. A new image's first page (its vector table and length) is
+written last, so a transfer that is cut short leaves the loader waiting
+for another, never a half-written firmware that runs. Its vector table
+sends every exception on to the firmware's, so NuttX runs at 0x2000
+unchanged apart from its link address.
+
+The boot ROM's ISP stays available underneath (`make flash`), so a broken
+boot loader can always be replaced the same way the first one went in.
+`make -C bootloader test` runs the update path on the PC against
+`tools/t962-update.py`; the layout the two sides share is in
+`boards/t962/include/t962_bootloader.h`.
+
 ## Board notes
 
 - CPU: LPC2134/01 (or LPC2144) with 128 kB flash and 16 kB RAM, running at
-  55.296 MHz (11.0592 MHz crystal × 5).
+  55.296 MHz (11.0592 MHz crystal × 5). The first 8 kB of flash hold the
+  boot loader; the firmware is linked at 0x2000 and has 120 kB.
 - The heater (P0.9) and cooling fan (P0.8) are **active low** through two
   74HC04 inverters. `lpc214x_boardinitialize()` drives them high (off) right
   after reset, before the console or the OS start. All other outputs are set
@@ -277,6 +350,9 @@ The legacy commands are kept, so `legacy/serial-control.py` still works:
 Settings), and `status`, one line for scripts:
 
     status mode=BAKE faults=NONE temp=54.8 set=120.0 heat=100 fan=3 run=19 profile=0 reset=normal
+
+On the board, `update` hands over to the boot loader for new firmware
+(see [Updating](#updating)); not while heating.
 
 On the NuttX builds, `sys [clear]` shows what the firmware itself uses:
 uptime, reset cause, free heap, each task's stack high-water mark (with
@@ -424,7 +500,7 @@ map (`tools/memreport.py`).
 
 | | bringup | hwtest | oven | Of |
 |---|---|---|---|---|
-| Flash | 42.1 kB | 63.7 kB | 102.3 kB | 128 kB |
+| Flash | 41.1 kB | 62.3 kB | 100.9 kB | 120 kB (128 kB less the boot loader's 8 kB) |
 | Static RAM (.data + .bss) | 1.5 kB | 2.9 kB | 4.1 kB | 16 kB |
 
 The idle stack is 0.75 kB. The legacy bitmaps take 1.5 kB of flash. The oven's four task stacks (5.4 kB) come from the

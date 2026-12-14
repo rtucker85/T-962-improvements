@@ -83,6 +83,12 @@ jobs:
         working-directory: firmware
         run: make sim-test
 
+      # The boot loader's update path, built for the PC, against the
+      # sender in tools/t962-update.py over a pseudo-terminal
+      - name: Boot loader on the PC
+        working-directory: firmware
+        run: make -C bootloader test
+
       - name: Build bringup, hwtest and oven
         working-directory: firmware
         run: |
@@ -91,7 +97,8 @@ jobs:
             echo "::group::$c"
             make CONFIG=$c reconfigure
             make CONFIG=$c
-            cp nuttx/nuttx.hex ../out/t962-$c.hex
+            cp build/t962-flash.hex  ../out/t962-$c.hex
+            cp build/t962-update.bin ../out/t962-$c.bin
             cp nuttx/nuttx     ../out/t962-$c.elf
             python3 tools/memreport.py nuttx/nuttx.map nuttx/.config --no-color \
               > ../out/t962-$c-memory.txt
@@ -112,7 +119,9 @@ jobs:
             echo
             echo "Built with $(arm-none-eabi-gcc --version | head -1)."
             echo
-            echo "Flash the \`.hex\` with lpc21isp (\`make flash\` in firmware/)."
+            echo "The \`.hex\` holds the boot loader and the firmware: flash it with"
+            echo "lpc21isp (\`make flash\` in firmware/) the first time.  After that,"
+            echo "send the \`.bin\` through the boot loader (\`tools/t962-update.py\`)."
             echo
             echo '```'
             cat out/t962-oven-memory.txt
