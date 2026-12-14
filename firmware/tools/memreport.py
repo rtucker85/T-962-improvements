@@ -4,10 +4,17 @@
 # Flash and RAM report for a NuttX build, from its linker map and .config:
 #
 #   tools/memreport.py nuttx/nuttx.map nuttx/.config [--no-color]
+#                      [--image=build/t962-update.bin]
+#                      [--boot=bootloader/build/t962-boot.bin]
 #
 # Shows flash and static RAM against the linker's memory regions, how the
 # RAM is split at boot (static data, idle stack, task stacks, heap) and
 # which components take the flash and RAM.  `make size` runs it.
+#
+# The firmware's flash region already leaves out the boot loader's sectors.
+# With --image, firmware flash is the size of the image the boot loader
+# checks (padding and the CRC-32 trailer included); with --boot, the boot
+# loader gets its own line against its sectors (T962_BOOT_SIZE).
 
 import collections
 import os
@@ -128,12 +135,29 @@ def bar(parts, total, ink, width=BAR):
     return out + ink("2", "·" * max(0, n))
 
 
+def boot_size():
+    hdr = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                       "boards/t962/include/t962_bootloader.h")
+    m = re.search(r"#define\s+T962_BOOT_SIZE\s+(0x[0-9a-fA-F]+|\d+)", open(hdr).read())
+    return int(m.group(1), 0)
+
+
+def fresh(path, than):
+    """The file's size if it is there and no older than `than`, else None."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return st.st_size if st.st_mtime >= os.stat(than).st_mtime else None
+
+
 def level(pct):
     return "32" if pct < 75 else "33" if pct < 90 else "31"
 
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    opts = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
     color = "--no-color" not in sys.argv and sys.stdout.isatty() and "NO_COLOR" not in os.environ
     ink = Ink(color)
     regions, flash, ram = parse_map(args[0])
@@ -142,6 +166,10 @@ def main():
     flash_size = regions.get("flash") or next((v for k, v in regions.items() if "flash" in k.lower()), 0)
     ram_size = regions.get("sram") or next((v for k, v in regions.items() if "ram" in k.lower()), 0)
     f_used = sum(flash.values())
+    # What goes into the firmware's flash region: the image with its length
+    # word, padding to 4 and CRC-32.  Without a current image, estimate it.
+    image = fresh(opts["image"], args[0]) if "image" in opts else None
+    f_image = image if image is not None else (f_used + 3) // 4 * 4 + 4
     r_used = sum(ram.values())
     idle = int(cfg.get("CONFIG_IDLETHREAD_STACKSIZE", 0))
     init = int(cfg.get("CONFIG_INIT_STACKSIZE", 0))
@@ -153,12 +181,22 @@ def main():
     print(ink("1", "Memory use: %s (%s)" % (name, cfg.get("CONFIG_ARCH_CHIP", "?"))))
     print()
 
-    for label, used, size in (("Flash", f_used, flash_size), ("RAM  ", r_used, ram_size)):
+    rows = []
+    boot = None
+    if "boot" in opts:
+        if os.path.isfile(opts["boot"]):
+            boot = os.path.getsize(opts["boot"])
+            rows.append(("Boot ", boot, boot_size()))
+    rows += [("Flash", f_image, flash_size), ("RAM  ", r_used, ram_size)]
+    for label, used, size in rows:
         pct = 100.0 * used / size if size else 0
         print("  %s %s %5.1f%%  %s of %s, %s free" % (
             label, bar([(used, level(pct), "█")], size, ink), pct,
             kib(used), kib(size), kib(size - used)))
-    print(ink("2", "        (flash: .text + .rodata + .data;  RAM: static .data + .bss)"))
+    if boot is not None:
+        print(ink("2", "        (boot: the boot loader in its own sectors;  the firmware's flash starts after them)"))
+    print(ink("2", "        (flash: the firmware image with its CRC-32%s;  RAM: static .data + .bss)"
+              % ("" if image is not None else ", estimated from the map")))
     print()
 
     print(ink("1", "  RAM at boot"))

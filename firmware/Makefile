@@ -99,7 +99,8 @@ savedefconfig: $(NUTTX)/.config
 size:
 	@arm-none-eabi-size $(ELF)
 	@echo
-	@python3 tools/memreport.py $(NUTTX)/nuttx.map $(NUTTX)/.config
+	@python3 tools/memreport.py $(NUTTX)/nuttx.map $(NUTTX)/.config \
+	    --image=$(BIN) --boot=$(BOOT_BIN)
 
 flash: $(HEX)
 	$(LPC21ISP) $(FLASH_OPTS) $(HEX) $(FLASH_TTY) $(FLASH_BAUD) $(XTAL_KHZ)
