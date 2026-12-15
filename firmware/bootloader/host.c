@@ -89,6 +89,19 @@ static uint32_t sector_base(unsigned sector)
   return sector < 8 ? sector * 0x1000 : 0x8000 + (sector - 8) * 0x8000;
 }
 
+void hw_lcd_line(unsigned page, const char *s)
+{
+  (void)page;
+  (void)s;
+}
+
+void hw_lcd_bar(unsigned page, uint32_t done, uint32_t total)
+{
+  (void)page;
+  (void)done;
+  (void)total;
+}
+
 int hw_erase(unsigned sector)
 {
   uint32_t base = sector_base(sector);

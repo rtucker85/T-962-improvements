@@ -29,6 +29,13 @@
 #define POLL_MS   1000    /* Between 'C's while waiting for a sender */
 #define RETRIES   10      /* Bad blocks in a row before giving up */
 
+/* LCD pages (rows of 8 pixels) */
+
+#define LCD_TITLE  1
+#define LCD_REASON 3
+#define LCD_STATUS 5
+#define LCD_BAR    7
+
 /* LPC2134/LPC2144 with 128 kB: sectors 0-7 are 4 kB, 8-10 are 32 kB */
 
 #define SMALL_SECTORS  8
@@ -39,6 +46,7 @@
 struct rx_s
 {
   uint32_t off;               /* Bytes of image received */
+  uint32_t total;             /* Bytes expected, from the length word */
   uint16_t erased;            /* Sectors erased in this transfer */
   uint8_t  have_first;        /* g_first holds the first page */
   const char *error;          /* Why the transfer failed */
@@ -328,7 +336,15 @@ static int receive(struct rx_s *rx, unsigned idle_ms)
             {
               /* From here on the old image is gone */
 
+              const uint8_t *w = g_block + T962_APP_LENGTH_OFFSET;
+              uint32_t len = w[0] | w[1] << 8 | w[2] << 16 |
+                             (uint32_t)w[3] << 24;
+
               started = 1;
+              rx->total = len != 0 && len < T962_APP_SIZE ? len + 4 :
+                          T962_APP_SIZE;
+              hw_lcd_line(LCD_STATUS, "RECEIVING");
+              hw_lcd_line(LCD_BAR, NULL);
               if (erase_once(rx, boot_sector_of(T962_APP_BASE)) != 0)
                 {
                   cancel();
@@ -345,6 +361,7 @@ static int receive(struct rx_s *rx, unsigned idle_ms)
           expect++;
           hw_led(led ^= 1);
           hw_putc(ACK);
+          hw_lcd_bar(LCD_BAR, rx->off, rx->total);
         }
       else if (c == EOT && started)
         {
@@ -383,11 +400,20 @@ void boot_update_loop(enum boot_reason_e reason)
     "no valid firmware", "update requested", "F1+F4 held"
   };
 
+  static const char *const lcd_why[] =
+  {
+    "NO VALID FIRMWARE", "REQUESTED", "F1+F4 HELD"
+  };
+
   struct rx_s rx;
 
   hw_puts("\r\nT-962 boot loader " BOOT_VERSION ": ");
   hw_puts(why[reason]);
   hw_puts(".\r\nSend the firmware image by XMODEM (115200 8N1).\r\n");
+
+  hw_lcd_line(LCD_TITLE, "FIRMWARE UPDATE");
+  hw_lcd_line(LCD_REASON, lcd_why[reason]);
+  hw_lcd_line(LCD_STATUS, "WAITING FOR IMAGE");
 
   for (; ; )
     {
@@ -397,14 +423,17 @@ void boot_update_loop(enum boot_reason_e reason)
       if (ret == 0)
         {
           hw_puts("\r\nFirmware written and checked, starting it.\r\n");
+          hw_lcd_line(LCD_STATUS, "DONE, STARTING");
           hw_reset_planned();
         }
       else if (ret > 0)
         {
           hw_puts("\r\nNo transfer, starting the firmware.\r\n");
+          hw_lcd_line(LCD_STATUS, "STARTING FIRMWARE");
           hw_reset_planned();
         }
 
+      hw_lcd_line(LCD_STATUS, "FAILED, SEND AGAIN");
       hw_puts("\r\nTransfer failed: ");
       hw_puts(rx.error != NULL ? rx.error : "unknown error");
       hw_puts(".\r\n");
