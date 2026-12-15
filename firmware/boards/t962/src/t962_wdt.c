@@ -216,6 +216,21 @@ static int t962_wdt_ioctl(FAR struct watchdog_lowerhalf_s *lower, int cmd,
       t962_wdt_bootloader();
     }
 
+#ifdef CONFIG_T962_BOOT_UPDATE
+  if (cmd == T962_WDIOC_BOOTCHECK && arg != 0)
+    {
+      FAR struct t962_bootinfo_s *info = (FAR struct t962_bootinfo_s *)arg;
+
+      info->installed = t962_boot_compare(&info->size, &info->crc);
+      return OK;
+    }
+
+  if (cmd == T962_WDIOC_BOOTINSTALL)
+    {
+      return t962_boot_install(t962_wdt_feed);
+    }
+#endif
+
   return -ENOTTY;
 }
 

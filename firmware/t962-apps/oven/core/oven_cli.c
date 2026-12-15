@@ -62,6 +62,7 @@ static const char *const g_help[] =
   " values                  Show the measured values",
   " status                  One-line state for scripts",
   " update                  Start the boot loader to load new firmware",
+  " bootloader [update]     Check or install the built-in boot loader",
   " eeprom dump             The EEPROM, as lines that restore it",
   NULL
 };

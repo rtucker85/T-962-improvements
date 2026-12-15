@@ -14,6 +14,17 @@ config T962_BOARD_DRIVERS
 	---help---
 		Always on: the LCD framebuffer needs FBIO_UPDATE.
 
+config T962_BOOT_UPDATE
+	bool "Install the boot loader from the firmware"
+	default y
+	depends on WATCHDOG
+	---help---
+		Builds the boot loader (firmware/bootloader) into the firmware,
+		and adds two /dev/watchdog0 board ioctls: compare it with the
+		one in flash sectors 0-1, and write it there.  The oven's
+		console command is `bootloader`.  About 4 kB of flash.  Needs
+		the boot loader built first (make in firmware/ does that).
+
 menuconfig T962_TEMP
 	bool "Thermocouple driver (/dev/temp)"
 	default n

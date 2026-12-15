@@ -5,12 +5,17 @@
 # console serial port (J1: TXD, RXD, GND; no ISP link, no reset wire).
 #
 #   tools/t962-update.py [-p /dev/ttyUSB0] [--no-request] t962-oven.bin
+#   tools/t962-update.py [-p /dev/ttyUSB0] --bootloader
 #
 # It types `update` at the firmware's console, which hands over to the
 # boot loader, then sends the image by XMODEM-1K.  With --no-request it
 # only waits for the boot loader (already waiting: no firmware, or F1+F4
 # held at power-on).  The image is the .bin that `make` writes next to
 # nuttx.hex (tools/mkimage.py app), not the .hex.
+#
+# With --bootloader it sends no image: it types `bootloader update`, and
+# the running firmware installs the boot loader built into it.  If that
+# fails part way, the chip starts in ISP and `make flash` recovers it.
 #
 # Only the Python standard library: termios, so Linux and macOS.
 
@@ -151,10 +156,44 @@ def tail(port, seconds, echo):
             line.append(b)
 
 
+def install_bootloader(port, echo):
+    """Have the firmware install its boot loader; True on success."""
+    port.drain_input()
+    port.write(b"\r")
+    time.sleep(0.2)
+    port.drain_input()
+    print("Asking the firmware to install its boot loader...")
+    port.write(b"bootloader update\r")
+    end = time.monotonic() + 15
+    line = bytearray()
+    while time.monotonic() < end:
+        b = port.read(0.2)
+        if b is None:
+            continue
+        if b not in (0x0a, 0x0d):
+            line.append(b)
+            continue
+        text = line.decode("ascii", "replace").strip()
+        line.clear()
+        if not text:
+            continue
+        echo(text)
+        if text.startswith("bootloader: installed") or \
+           "already installed" in text:
+            return True
+        if text.startswith("bootloader: FAILED") or \
+           text.startswith("bootloader: not") or \
+           text.startswith("bootloader: only"):
+            return False
+    print("No answer from the firmware.")
+    return False
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description="Load firmware into the T-962 through its boot loader.")
-    ap.add_argument("image", help="firmware image (.bin from mkimage.py app)")
+    ap.add_argument("image", nargs="?",
+                    help="firmware image (.bin from mkimage.py app)")
     ap.add_argument("-p", "--port", default="/dev/ttyUSB0")
     ap.add_argument("-b", "--baud", type=int, default=115200,
                     choices=sorted(BAUDS))
@@ -162,14 +201,28 @@ def main(argv=None):
                     help="don't type `update`: the boot loader is waiting")
     ap.add_argument("--wait", type=float, default=70,
                     help="seconds to wait for the boot loader (default 70)")
+    ap.add_argument("--bootloader", action="store_true",
+                    help="no image: have the firmware install the boot "
+                         "loader built into it")
     args = ap.parse_args(argv)
+
+    def echo(text):
+        print(f"  | {text}", flush=True)
+
+    if args.bootloader:
+        port = Port(args.port, args.baud)
+        try:
+            ok = install_bootloader(port, echo)
+        finally:
+            port.close()
+        sys.exit(0 if ok else 1)
+
+    if args.image is None:
+        ap.error("an image is needed, or --bootloader")
 
     image = open(args.image, "rb").read()
     if image[:1] == b":":
         sys.exit(f"{args.image}: an Intel HEX file; send the .bin")
-
-    def echo(text):
-        print(f"  | {text}", flush=True)
 
     port = Port(args.port, args.baud)
     try:

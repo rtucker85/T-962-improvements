@@ -535,6 +535,86 @@ static bool update_command(const char *line)
   return true;
 }
 
+/* bootloader [update]: compare the boot loader built into this firmware
+ * with the one in flash, or install it.  Installing turns interrupts off
+ * for about a second; only while idle or stopped by a fault.  If it fails
+ * part way the chip starts in ISP, and make flash recovers it.
+ */
+
+static bool bootloader_command(const char *line)
+{
+#ifdef T962_WDIOC_BOOTCHECK
+  struct port_s *p = &g_port;
+  struct t962_bootinfo_s info;
+  bool install;
+  uint8_t mode;
+  int ret;
+
+  if (strncmp(line, "bootloader", 10) != 0)
+    {
+      return false;
+    }
+
+  install = strcmp(line + 10, " update") == 0;
+  if (line[10] != '\0' && !install)
+    {
+      printf("bootloader: say `bootloader` or `bootloader update`\n");
+      return true;
+    }
+
+  if (p->wdt < 0 || ioctl(p->wdt, T962_WDIOC_BOOTCHECK,
+                          (unsigned long)&info) < 0)
+    {
+      printf("bootloader: not built into this firmware\n");
+      return true;
+    }
+
+  if (!install)
+    {
+      printf("bootloader: %s this firmware's (%lu bytes, CRC-32 %08lx)\n",
+             info.installed ? "installed is" : "differs from",
+             (unsigned long)info.size, (unsigned long)info.crc);
+      return true;
+    }
+
+  if (info.installed)
+    {
+      printf("bootloader: already installed (%lu bytes, CRC-32 %08lx)\n",
+             (unsigned long)info.size, (unsigned long)info.crc);
+      return true;
+    }
+
+  lock(WHO_CLI);
+  mode = g_oven.ctl.mode;
+  unlock();
+
+  if (mode != OVEN_IDLE && mode != OVEN_FAULT)
+    {
+      printf("bootloader: only while idle (stop first)\n");
+      return true;
+    }
+
+  printf("bootloader: writing, about a second without interrupts...\n");
+  usleep(100 * 1000);   /* Let the console drain */
+
+  ret = ioctl(p->wdt, T962_WDIOC_BOOTINSTALL, 0);
+  if (ret < 0)
+    {
+      printf("bootloader: FAILED: %s\n", errno == EINVAL ?
+             "the built-in image is unusable, nothing written" :
+             "the flash did not take it; the oven will start in ISP, "
+             "use make flash");
+      return true;
+    }
+
+  printf("bootloader: installed (%lu bytes, CRC-32 %08lx)\n",
+         (unsigned long)info.size, (unsigned long)info.crc);
+  return true;
+#else
+  return false;
+#endif
+}
+
 /****************************************************************************
  * Tasks
  ****************************************************************************/
@@ -652,7 +732,8 @@ static void run_line(char *line)
     }
 #endif
 
-  if (sys_command(line) || update_command(line))
+  if (sys_command(line) || update_command(line) ||
+      bootloader_command(line))
     {
       return;
     }

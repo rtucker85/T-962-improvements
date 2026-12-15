@@ -9,5 +9,6 @@ Make.dep
 # The PC build (make sim) and the flash images (make)
 /build/
 
-# The boot loader (make -C bootloader)
+# The boot loader (make -C bootloader), and the copy the firmware carries
 /bootloader/build/
+/boards/t962/src/t962_bootimage.c

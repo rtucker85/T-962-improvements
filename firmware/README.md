@@ -175,8 +175,8 @@ cable and with no link: see [Updating](#updating).
 ### Updating
 
 With the boot loader in place, new firmware goes in over the console
-port (J1 pins 3-5 only), at 115200 baud. That should take about 15 s
-for the oven firmware (not yet timed on the board):
+port (J1 pins 3-5 only), at 115200 baud. That takes about 23 s for the
+oven firmware:
 
     make CONFIG=oven
     make update FLASH_TTY=/dev/ttyUSB0
@@ -185,7 +185,8 @@ for the oven firmware (not yet timed on the board):
 `t962-update.py` types `update` at the oven's console. The oven refuses
 while it heats; when idle (or stopped by a fault) it switches the heater
 and fan off and resets into the boot loader, which then takes the image by
-XMODEM-1K. Close any terminal on the port first.
+XMODEM-1K. The oven's LCD shows the boot loader's progress. Close any
+terminal on the port first.
 
 `bringup` and `hwtest` have no `update` command. To reach the boot loader
 from them, or from a firmware that hangs, hold **F1 and F4** while
@@ -198,17 +199,20 @@ Any XMODEM sender works as well (`sx -k`, minicom, Tera Term): send the
 
 ### Boot loader
 
-`bootloader/` is our own, about 3 kB in flash sectors 0-1. After every
-reset it first drives the heater and cooling fan outputs off. Then it
-checks the firmware at 0x2000 (its length word at 0x2014 and the CRC-32
+`bootloader/` is our own, about 4 kB in flash sectors 0-1. After every
+reset it first drives the heater and cooling fan outputs off and blanks
+the LCD, which otherwise keeps what it showed before the reset (and what
+the floating bus wrote to it during the reset) until the firmware draws
+every pixel. Then it checks the firmware at 0x2000 (its length word at 0x2014 and the CRC-32
 after it) and starts it, unless:
 
 - there is no valid firmware;
 - the firmware asked for the loader (`update`); or
 - F1 and F4 are held at reset.
 
-Then it waits for an image on UART0 at 115200 8N1, LED blinking. If the
-firmware is good and nothing arrives within a minute, it starts the
+Then it waits for an image on UART0 at 115200 8N1, LED blinking. The LCD
+says why and shows the transfer: waiting, a progress bar while receiving,
+then done or failed. If the firmware is good and nothing arrives within a minute, it starts the
 firmware. A new image's first page (its vector table and length) is
 written last, so a transfer that is cut short leaves the loader waiting
 for another, never a half-written firmware that runs. Its vector table
@@ -220,6 +224,22 @@ boot loader can always be replaced the same way the first one went in.
 `make -C bootloader test` runs the update path on the PC against
 `tools/t962-update.py`; the layout the two sides share is in
 `boards/t962/include/t962_bootloader.h`.
+
+### Updating the boot loader
+
+The oven firmware carries the boot loader it was built with
+(`CONFIG_T962_BOOT_UPDATE`, about 4 kB), and can install it without the
+ISP link. After loading the firmware with `make update`:
+
+    make update-boot FLASH_TTY=/dev/ttyUSB0
+
+That types `bootloader update` at the console; `bootloader` alone says
+whether the one in flash is this firmware's. The oven must be idle.
+Writing takes about a second, with interrupts off. Sector 0 is erased
+first and written last, so if the write is cut short there is no valid
+vector checksum and the chip starts in ISP by itself: `make flash`
+recovers it. The build refuses a boot loader with a Code Read Protection
+value at 0x1fc, which would lock out ISP.
 
 ## Board notes
 
@@ -352,7 +372,9 @@ Settings), and `status`, one line for scripts:
     status mode=BAKE faults=NONE temp=54.8 set=120.0 heat=100 fan=3 run=19 profile=0 reset=normal
 
 On the board, `update` hands over to the boot loader for new firmware
-(see [Updating](#updating)); not while heating.
+(see [Updating](#updating)); not while heating. `bootloader [update]`
+checks or installs the boot loader built into the firmware (see
+[Updating the boot loader](#updating-the-boot-loader)).
 
 On the NuttX builds, `sys [clear]` shows what the firmware itself uses:
 uptime, reset cause, free heap, each task's stack high-water mark (with

@@ -67,6 +67,26 @@
 #  define T962_WDIOC_BOOTLOADER _WDIOC(0x0f1)
 #endif
 
+/* /dev/watchdog0 board ioctls, with CONFIG_T962_BOOT_UPDATE: the boot
+ * loader built into this firmware.  BOOTCHECK fills in a struct
+ * t962_bootinfo_s.  BOOTINSTALL writes it to flash sectors 0-1, with
+ * interrupts off for about a second; no argument.  It fails with EINVAL
+ * if the built-in image is unusable (nothing written), EIO if writing or
+ * checking failed (the chip then starts in ISP until `make flash`).
+ */
+
+#ifdef _WDIOC
+#  define T962_WDIOC_BOOTCHECK   _WDIOC(0x0f2)
+#  define T962_WDIOC_BOOTINSTALL _WDIOC(0x0f3)
+#endif
+
+struct t962_bootinfo_s
+{
+  uint32_t size;            /* Built-in boot loader, bytes */
+  uint32_t crc;             /* Its CRC-32 */
+  int      installed;       /* 1 if flash sectors 0-1 hold it */
+};
+
 /* Thermocouple channels */
 
 #define T962_NTC            4

@@ -17,6 +17,8 @@
 #                         the ISP serial port, with lpc21isp
 #   make update           load the firmware through the boot loader, over
 #                         the console port (no ISP link)
+#   make update-boot      have the running firmware install the boot
+#                         loader built into it (after make update)
 #   make bootloader       the boot loader alone (bootloader/build)
 #   make clean|distclean
 #
@@ -54,7 +56,7 @@ BIN         := build/t962-update.bin
 UPDATE_OPTS ?=
 
 .PHONY: all build setup reconfigure menuconfig savedefconfig size images \
-        bootloader flash update clean distclean \
+        bootloader flash update update-boot clean distclean \
         sim sim-setup sim-reconfigure sim-test sim-clean
 
 all: build
@@ -71,7 +73,14 @@ $(APPS)/external:
 $(NUTTX)/.config: | setup
 	cd $(NUTTX) && ./tools/configure.sh -l -a ../$(APPS) ../$(CONFIG_DIR)
 
+# The firmware carries the boot loader (`bootloader update` at the oven's
+# console), so the boot loader is built first.
+
+BOOT_C      := $(BOARD_DIR)/src/t962_bootimage.c
+
 build: setup $(NUTTX)/.config
+	$(MAKE) -C bootloader
+	python3 tools/mkimage.py csrc $(BOOT_BIN) $(BOOT_C)
 	$(MAKE) -C $(NUTTX)
 	@$(MAKE) --no-print-directory images
 	@$(MAKE) --no-print-directory size
@@ -108,10 +117,13 @@ flash: $(HEX)
 update: $(BIN)
 	python3 tools/t962-update.py -p $(FLASH_TTY) $(UPDATE_OPTS) $(BIN)
 
+update-boot:
+	python3 tools/t962-update.py -p $(FLASH_TTY) --bootloader
+
 clean:
 	-$(MAKE) -C $(NUTTX) clean
 	-$(MAKE) -C bootloader clean
-	rm -f $(HEX) $(BIN)
+	rm -f $(HEX) $(BIN) $(BOOT_C)
 
 distclean:
 	-$(MAKE) -C $(NUTTX) distclean

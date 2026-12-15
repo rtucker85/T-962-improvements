@@ -25,6 +25,10 @@ ifeq ($(CONFIG_WATCHDOG),y)
 CSRCS += t962_wdt.c
 endif
 
+ifeq ($(CONFIG_T962_BOOT_UPDATE),y)
+CSRCS += t962_bootupdate.c t962_bootimage.c
+endif
+
 ifeq ($(CONFIG_PWM),y)
 CSRCS += t962_pwm.c
 endif
