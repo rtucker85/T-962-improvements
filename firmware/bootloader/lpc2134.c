@@ -225,6 +225,7 @@ void hw_reset_planned(void)
 
   magic[0] = T962_BOOT_REQ_PLANNED;
   magic[1] = ~T962_BOOT_REQ_PLANNED;
+  magic[1] = ~T962_BOOT_REQ_PLANNED;    /* Out of the write-back buffer */
 
   /* The shortest timeout: 256 x 4 PCLKs */
 

@@ -7,7 +7,7 @@
  * WDT.  The WDT counts PCLK/4 and resets the chip when it expires.  Once
  * started it cannot be stopped, so stop() fails.  The cause of the last
  * reset is reported at boot from RSIR (see t962_bringup.c).  A board
- * ioctl hands over to the boot loader.
+ * ioctl also uses the WDT to reset into the boot loader.
  *
  ****************************************************************************/
 
@@ -30,7 +30,6 @@
 
 #include "arm_internal.h"
 #include "chip.h"
-#include "lpc214x_uart.h"
 
 #include "t962.h"
 
@@ -174,20 +173,11 @@ static int t962_wdt_settimeout(FAR struct watchdog_lowerhalf_s *lower,
   return OK;
 }
 
-/* Hand over to the boot loader.  Not through a reset: the boot ROM clears
- * the first 8 bytes of RAM, where the request goes, on a watchdog reset.
- * So leave the request, put back the reset state the boot loader relies
- * on, and jump to its reset vector, as the boot ROM would.
- *
- * - The WDT cannot be stopped and the boot loader never feeds it: give it
- *   the longest time constant (about 26 minutes at 11.06 MHz), longer
- *   than the boot loader's wait and any transfer.
- * - PLL and MAM off: the boot loader times flash programming (IAP) and
- *   its delays for the crystal, 11.0592 MHz.
- * - Timer 0 is NuttX's system tick, with match reset; the boot loader
- *   counts milliseconds on it and needs it free running.  UART0 back to
- *   no interrupts and no fractional divider; the boot loader sets the
- *   rest.  Every interrupt source off at the VIC.
+/* Reset into the boot loader: leave it the request in RAM, then let the
+ * watchdog expire at once.  The WDT cannot be stopped, but a new time
+ * constant still loads on the next feed, started or not.  The SRAM holds
+ * the last word written in a buffer until the next write, and a reset
+ * loses it, so the last word is written twice (see t962_bootloader.h).
  */
 
 static void t962_wdt_bootloader(void)
@@ -197,48 +187,15 @@ static void t962_wdt_bootloader(void)
 
   t962_outputs_safe();
   up_irq_save();
-  __asm__ __volatile__ ("msr cpsr_c, #0xd3");   /* SVC, IRQ and FIQ off */
-
-  putreg32(0xffffffff, LPC214X_VIC_BASE + LPC214X_VIC_INTENCLEAR_OFFSET);
-
-  putreg32(0xffffffff, WD(TC));
-  putreg32(0xaa, WD(FEED));
-  putreg32(0x55, WD(FEED));
-
-  /* Let the console finish, then UART0 to its reset state but the pins */
-
-  while ((getreg32(LPC214X_UART0_BASE + LPC214X_UART_LSR_OFFSET) &
-          LPC214X_LSR_TEMT) == 0)
-    {
-    }
-
-  putreg32(0, LPC214X_UART0_BASE + LPC214X_UART_IER_OFFSET);
-  putreg32(0x10, LPC214X_UART0_BASE + LPC214X_UART_FDR_OFFSET);
-
-  putreg32(2, LPC214X_TMR0_BASE + LPC214X_TMR_TCR_OFFSET);
-  putreg32(0, LPC214X_TMR0_BASE + LPC214X_TMR_MCR_OFFSET);
-  putreg32(0, LPC214X_TMR0_BASE + LPC214X_TMR_CCR_OFFSET);
-  putreg32(0, LPC214X_TMR0_BASE + LPC214X_TMR_EMR_OFFSET);
-  putreg32(0, LPC214X_TMR0_BASE + LPC214X_TMR_CTCR_OFFSET);
-  putreg32(0xff, LPC214X_TMR0_BASE + LPC214X_TMR_IR_OFFSET);
-
-  /* Disconnect the PLL, then turn it off; each change needs a feed */
-
-  putreg32(1, LPC214X_PLL_BASE + LPC214X_PLL_CON_OFFSET);
-  putreg32(0xaa, LPC214X_PLL_BASE + LPC214X_PLL_FEED_OFFSET);
-  putreg32(0x55, LPC214X_PLL_BASE + LPC214X_PLL_FEED_OFFSET);
-  putreg32(0, LPC214X_PLL_BASE + LPC214X_PLL_CON_OFFSET);
-  putreg32(0xaa, LPC214X_PLL_BASE + LPC214X_PLL_FEED_OFFSET);
-  putreg32(0x55, LPC214X_PLL_BASE + LPC214X_PLL_FEED_OFFSET);
-
-  putreg32(0, LPC214X_MAM_BASE + LPC214X_MAM_CR_OFFSET);
-  putreg32(7, LPC214X_MAM_BASE + LPC214x_MAM_TIM_OFFSET);
-  putreg32(0, LPC214X_APBDIV);
 
   magic[0] = T962_BOOT_REQ_UPDATE;
   magic[1] = ~(uint32_t)T962_BOOT_REQ_UPDATE;
+  magic[1] = ~(uint32_t)T962_BOOT_REQ_UPDATE;
 
-  __asm__ __volatile__ ("bx %0" : : "r" (0) : "memory");
+  putreg32(WDT_MIN_TC, WD(TC));
+  putreg32(WDMOD_WDEN | WDMOD_WDRESET, WD(MOD));
+  putreg32(0xaa, WD(FEED));
+  putreg32(0x55, WD(FEED));
 
   for (; ; )
     {
