@@ -27,12 +27,15 @@
  * the CRC matches.
  *
  * To ask for the boot loader, the firmware writes T962_BOOT_REQ_UPDATE to
- * the two words at T962_BOOT_MAGIC_ADDR (the value, then its complement)
- * and resets the chip with the watchdog.  The boot loader leaves
- * T962_BOOT_REQ_PLANNED there before its own resets.  Either way it then
- * clears RSIR, so the firmware does not report the reset as a watchdog
- * timeout.  Nothing between the reset and the boot loader touches the
- * bottom of RAM: the boot ROM uses only the top 288 bytes.
+ * the two words at T962_BOOT_MAGIC_ADDR (the value, then its complement),
+ * puts the clocks, Timer 0 and UART0 back as after reset and jumps to the
+ * boot loader at 0.  Not through a reset: on a watchdog reset the LPC2134
+ * boot ROM clears these two words (measured; it leaves 0x4000_0008 up to
+ * its own top 288 bytes alone).  The boot loader leaves
+ * T962_BOOT_REQ_PLANNED there before its own resets, so the boot ROM
+ * clears that too, and the firmware reports the reset after an update as
+ * a watchdog timeout.  When the boot loader does find a request it clears
+ * RSIR.
  *
  ****************************************************************************/
 
