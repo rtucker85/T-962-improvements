@@ -16,7 +16,7 @@
 
 #include "t962_bootloader.h"
 
-#define BOOT_VERSION        "2"
+#define BOOT_VERSION        "1.0.0"
 #define BOOT_BAUD           115200
 #define BOOT_IDLE_MS        60000   /* Wait for a transfer, if the firmware is good */
 #define BOOT_PAGE           1024    /* Bytes per flash write */

@@ -148,6 +148,37 @@ static bool image_ok(void)
  * Public Functions
  ****************************************************************************/
 
+/* The version of the boot loader in flash, from its banner: "" if there
+ * is none (an older or foreign boot loader).
+ */
+
+void t962_boot_version(FAR char *buf, size_t size)
+{
+  static const char banner[] = T962_BOOT_BANNER;
+  const uint8_t *flash = flash0();
+  size_t blen = sizeof(banner) - 1;
+  size_t n = 0;
+
+  for (uint32_t i = 0; i + blen < T962_BOOT_SIZE; i++)
+    {
+      if (flash[i] == banner[0] && memcmp(flash + i, banner, blen) == 0)
+        {
+          const uint8_t *v = flash + i + blen;
+
+          while (n + 1 < size && i + blen + n < T962_BOOT_SIZE &&
+                 v[n] > ' ' && v[n] < 0x7f && v[n] != ':')
+            {
+              buf[n] = (char)v[n];
+              n++;
+            }
+
+          break;
+        }
+    }
+
+  buf[n] = '\0';
+}
+
 /* The embedded boot loader's size and CRC-32; 1 if it is the one in flash,
  * 0 if not.
  */

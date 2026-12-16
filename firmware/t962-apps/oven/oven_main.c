@@ -812,6 +812,16 @@ int main(int argc, FAR char *argv[])
         {
           oven_watchdog_reset(&g_oven);
         }
+
+#ifdef T962_WDIOC_BOOTCHECK
+      struct t962_bootinfo_s info;
+
+      if (ioctl(p->wdt, T962_WDIOC_BOOTCHECK, (unsigned long)&info) >= 0)
+        {
+          strlcpy(g_oven.boot_version, info.version,
+                  sizeof(g_oven.boot_version));
+        }
+#endif
     }
 
   oven_supervise(&g_oven, now_ms());   /* Outputs to a known state */

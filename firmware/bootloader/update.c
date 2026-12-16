@@ -407,7 +407,7 @@ void boot_update_loop(enum boot_reason_e reason)
 
   struct rx_s rx;
 
-  hw_puts("\r\nT-962 boot loader " BOOT_VERSION ": ");
+  hw_puts("\r\n" T962_BOOT_BANNER BOOT_VERSION ": ");
   hw_puts(why[reason]);
   hw_puts(".\r\nSend the firmware image by XMODEM (115200 8N1).\r\n");
 

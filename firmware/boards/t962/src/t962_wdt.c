@@ -222,6 +222,7 @@ static int t962_wdt_ioctl(FAR struct watchdog_lowerhalf_s *lower, int cmd,
       FAR struct t962_bootinfo_s *info = (FAR struct t962_bootinfo_s *)arg;
 
       info->installed = t962_boot_compare(&info->size, &info->crc);
+      t962_boot_version(info->version, sizeof(info->version));
       return OK;
     }
 

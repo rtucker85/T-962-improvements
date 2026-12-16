@@ -50,6 +50,12 @@
 
 #define T962_APP_LENGTH_OFFSET 0x14         /* Image length word */
 
+/* The boot loader's console banner, followed by its version and ':'.  The
+ * firmware finds its version by this text in sectors 0-1.
+ */
+
+#define T962_BOOT_BANNER       "T-962 boot loader "
+
 #define T962_BOOT_MAGIC_ADDR   0x40000000   /* Two words: value, ~value */
 #define T962_BOOT_REQ_UPDATE   0x55504454   /* "UPDT": stay in the loader */
 #define T962_BOOT_REQ_PLANNED  0x424f4f54   /* "BOOT": start the firmware */

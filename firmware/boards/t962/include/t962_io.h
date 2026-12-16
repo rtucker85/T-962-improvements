@@ -85,6 +85,7 @@ struct t962_bootinfo_s
   uint32_t size;            /* Built-in boot loader, bytes */
   uint32_t crc;             /* Its CRC-32 */
   int      installed;       /* 1 if flash sectors 0-1 hold it */
+  char     version[12];     /* Version of the one in flash, "" if unknown */
 };
 
 /* Thermocouple channels */

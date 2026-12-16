@@ -127,6 +127,7 @@ int t962_buttons_initialize(void);
 int t962_watchdog_initialize(void);
 int t962_boot_compare(FAR uint32_t *size, FAR uint32_t *crc);
 int t962_boot_install(void (*feed)(void));
+void t962_boot_version(FAR char *buf, size_t size);
 
 /* True if the watchdog caused the last reset (from RSIR, read at boot) */
 

@@ -283,6 +283,7 @@ struct oven_s
   bool    nv_raw;               /* Written by "eeprom write": no saving
                                  * until restarted */
   bool    reset_wdt;            /* The watchdog caused the last reset */
+  char    boot_version[12];     /* Boot loader in flash, "" if unknown */
 
   struct oven_profile_s profiles[8];
   uint8_t nprofiles;

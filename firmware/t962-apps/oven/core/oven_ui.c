@@ -395,20 +395,25 @@ static void about(struct oven_ui_s *ui, struct oven_s *o, uint8_t k)
 
   textf(ui, -1, 0, false, "T-962 CONTROLLER");
 #ifdef OVEN_VERSION
-  textf(ui, -1, LINE(1), false, "%.21s", OVEN_VERSION);
+  textf(ui, -1, LINE(1), false, "FW: %.17s", OVEN_VERSION);
 #endif
+  if (o->boot_version[0] != '\0')
+    {
+      textf(ui, -1, LINE(2), false, "BL: %.17s", o->boot_version);
+    }
+
   for (int i = 0; i < T962_NTC; i++)
     {
       if (o->temps.present & (1 << i))
         {
-          textf(ui, 0, LINE(2 + i), false, "TC%d %-8s %s`", i + 1,
+          textf(ui, 0, LINE(3 + i), false, "TC%d %-8s %s`", i + 1,
                 src[o->temps.source[i] & 3],
                 (o->temps.ok & (1 << i)) ? deg(t, sizeof(t), o->temps.tc[i])
                                          : "ERR");
         }
     }
 
-  textf(ui, 0, LINE(6), false, "COLD JUNCTION %s`%s",
+  textf(ui, 0, LINE(7), false, "COLD JUNCTION %s`%s",
         deg(t, sizeof(t), o->temps.cj), o->temps.cj_assumed || o->temps.cj_held ? "?" : "");
 
   if (k)

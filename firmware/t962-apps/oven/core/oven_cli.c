@@ -319,6 +319,11 @@ static void cmd_about(struct oven_s *o)
   oven_printf(o, "T-962 reflow oven controller %s\n", OVEN_VERSION);
   oven_printf(o, "NuttX firmware, https://github.com/UnifiedEngineering/"
                  "T-962-improvements\n");
+  if (o->boot_version[0] != '\0')
+    {
+      oven_printf(o, "Boot loader %s\n", o->boot_version);
+    }
+
   oven_printf(o, "Mode %s, profile %d: %s\n", oven_mode_name(o),
               o->set.profile, o->profiles[o->set.profile].name);
   oven_printf(o, "Limits: trip above %dC, setpoints up to %dC\n",
