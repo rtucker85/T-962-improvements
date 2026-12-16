@@ -1,0 +1,30 @@
+# The CI toolchain: the development host's Arch Linux packages.  Shared
+# with other repositories' CIs: keep .github/ci/ identical in each.
+#
+#   snapshot <yyyy/mm/dd>              the Arch Linux Archive day to install from
+#   <package> <version>                from the snapshot; the version is checked
+#   aur <package> <commit> <version>   built from the AUR at that commit
+#
+# Regenerate after a host upgrade with .github/ci/pin-host.sh.
+snapshot 2026/12/15
+arm-none-eabi-gcc 16.2.0-1
+arm-none-eabi-binutils 2.47-1
+arm-none-eabi-newlib 4.6.0.20260123-1
+gcc 16.2.1+r23+gd564253eb6c8-1
+gcc-libs 16.2.1+r23+gd564253eb6c8-1
+binutils 2.47-4
+glibc 2.44+r95+ga19add984c22-1
+make 4.4.1-3
+cmake 4.5.1-1
+ninja 1.13.2-3
+python 3.14.10-1
+base-devel 1-2
+git 2.56.1-1
+patch 2.8.1-1
+gperf 3.3-2
+rsync 3.5.2-3
+github-cli 2.107.0-1
+nodejs 26.15.0-1
+sdl2-compat 2.32.76-1
+aur kconfig-frontends 9f5c579e2cd0e3f4a85102e01344da998a91c81d 4.11.0-3
+aur python-kconfiglib 7c7c3ba146db30b43b9a01d8bb12348cb013c689 14.1.0-6

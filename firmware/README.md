@@ -55,9 +55,8 @@ CRC.
 ## Continuous integration
 
 `.github/workflows/firmware.yml` runs on every push to `master` or
-`nuttx-firmware` that changes `firmware/`. In an Arch Linux container with
-the same pinned `arm-none-eabi` toolchain as the development PC (gcc
-16.2.0, binutils 2.47, newlib 4.6.0) it:
+`nuttx-firmware` that changes `firmware/` or `.github/ci/`. In an Arch Linux
+container with the development PC's exact toolchain it:
 
 1. runs the unit tests and the scenarios (`make -C test test`);
 2. builds the whole firmware for NuttX's PC target and runs
@@ -71,15 +70,25 @@ the same pinned `arm-none-eabi` toolchain as the development PC (gcc
    lpc21isp), `.bin` (for `make update`), `.elf` and memory report.
    Only the latest build is kept.
 
-The oven's memory report is on each run's summary page. To try the
-workflow before pushing, run it locally with
+The oven's memory report is on each run's summary page.
+
+The toolchain is in `.github/ci/`, shared with the CIs of other
+repositories and kept identical in each:
+
+- `toolchain.txt` names an Arch Linux Archive snapshot and every package
+  version (arm-none-eabi-gcc 16.2.0, binutils 2.47, newlib 4.6.0, gcc
+  16.2.1, kconfig-frontends, ...);
+- `arch-setup.sh` installs them, builds the AUR ones, and fails on any
+  difference;
+- `pin-host.sh` rewrites `toolchain.txt` from the PC after an upgrade
+  (then copy `.github/ci/` to the other repositories too);
+- `publish-latest.sh` replaces the `firmware-latest` release.
+
+To try the workflow before pushing, run it locally with
 [act](https://github.com/nektos/act), which skips the release step:
 
     act push -W .github/workflows/firmware.yml -j build \
         -P ubuntu-24.04=catthehacker/ubuntu:act-24.04
-
-When the PC's toolchain is updated, change the versions at the top of the
-job (`pacman -Q arm-none-eabi-gcc arm-none-eabi-binutils arm-none-eabi-newlib`).
 
 ## Flashing
 
