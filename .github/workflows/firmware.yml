@@ -121,7 +121,11 @@ jobs:
             echo
             echo "The \`.hex\` holds the boot loader and the firmware: flash it with"
             echo "lpc21isp (\`make flash\` in firmware/) the first time.  After that,"
-            echo "send the \`.bin\` through the boot loader (\`tools/t962-update.py\`)."
+            echo "send the \`.bin\` through the boot loader over the console port:"
+            echo "\`make update BIN=t962-oven.bin\` in firmware/ (add"
+            echo "\`FLASH_TTY=/dev/ttyUSBn\` if it is not /dev/ttyUSB0), which runs"
+            echo "\`tools/t962-update.py\`.  On a build of your own, plain \`make update\`"
+            echo "sends the firmware just built."
             echo
             echo '```'
             cat out/t962-oven-memory.txt
